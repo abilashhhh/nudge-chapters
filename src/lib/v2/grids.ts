@@ -70,7 +70,8 @@ function settledAmount(e: FinEvent): number {
 
 /** Amount a single event contributes to its month's cell. */
 export function eventAmount(e: FinEvent): number {
-  return SETTLED.includes(e.status) ? settledAmount(e) : e.amount;
+  // Still to pay (or part paid): only what's left — a bill paid in part shows what remains, not its full amount.
+  return SETTLED.includes(e.status) ? settledAmount(e) : e.paid > 0.5 ? e.remaining : e.amount;
 }
 
 export function cellStatus(evs: FinEvent[], today: ISODate): CellStatus {
