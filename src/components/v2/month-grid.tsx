@@ -467,6 +467,8 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
             {data.groups.map((g) => {
               const isOpen = !!open[g.id];
               const hasDetails = !!groupDetails && groupDetails(g) != null;
+              // Each group starts folded (just its total); its lines and details open on a tap.
+              const canOpen = hasDetails || g.rows.length > 0;
               return (
                 <Fragment key={g.id}>
                   <tr className="border-t border-line bg-surface-2/60">
@@ -474,8 +476,8 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                       <button
                         type="button"
                         className="flex w-full max-w-[9.5rem] items-start gap-1 px-3 py-2 text-left hover:bg-surface-3/70 sm:max-w-[18rem]"
-                        onClick={() => (hasDetails ? setOpen((o) => ({ ...o, [g.id]: !o[g.id] })) : onRow?.(g.total, g))}
-                        aria-expanded={hasDetails ? isOpen : undefined}
+                        onClick={() => (canOpen ? setOpen((o) => ({ ...o, [g.id]: !o[g.id] })) : onRow?.(g.total, g))}
+                        aria-expanded={canOpen ? isOpen : undefined}
                       >
                         <GroupIconLink g={g} onGroup={onGroup} size="xs" className="mr-1 mt-0.5" />
                         <span className="min-w-0">
@@ -487,7 +489,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                             </span>
                           )}
                         </span>
-                        {hasDetails && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
+                        {canOpen && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
                       </button>
                     </th>
                     {showFor && <td className="hidden px-3 py-2 font-semibold text-ink-2 sm:table-cell">{g.total.label}</td>}
@@ -503,7 +505,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                       </td>
                     </tr>
                   )}
-                  {g.rows.map((r) => (
+                  {isOpen && g.rows.map((r) => (
                     <tr key={r.id} className="border-t border-line/70">
                       <th scope="row" className={cn(nameCls, "px-0 py-0 text-left font-normal")}>
                         <button type="button" className="block w-full max-w-[9.5rem] px-3 py-2 pl-4 text-left hover:bg-surface-2 sm:max-w-[18rem] sm:pl-5" onClick={() => onRow?.(r, g)}>
@@ -525,7 +527,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                       <TotalCell cells={r.cells} months={months} />
                     </tr>
                   ))}
-                  {groupAdd && (
+                  {groupAdd && isOpen && (
                     <tr className="border-t border-line/70">
                       <td className={cn(nameCls, "px-3 py-1")}>
                         <button type="button" onClick={() => groupAdd.run(g)} className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg px-2 py-1 text-[12.5px] font-medium text-ink-2 hover:bg-surface-3 hover:text-ink">
