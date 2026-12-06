@@ -221,6 +221,21 @@ export function CardArt({ art }: { art: Art }) {
           </g>
         </Box>
       );
+    case "kiwi":
+      // Kiwi (YES Bank RuPay): bright lime with faint palm-frond lines on the right and YES BANK top-left.
+      return (
+        <Box>
+          {Array.from({ length: 9 }, (_, i) => (
+            <path key={i} d={`M${330} ${-20 + i * 10} C ${260 - i * 6} ${40 + i * 6}, ${250 - i * 4} ${110 + i * 4}, ${210 - i * 8} 222`} stroke="#ffffff" strokeOpacity="0.12" strokeWidth="4" fill="none" />
+          ))}
+          <g transform="translate(18 18)">
+            <path d="M0 6 L6 14 L20 0" stroke="#e1251b" strokeWidth="3.4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <text x="24" y="14" fontSize="13" fontWeight="800" fill="#1f3b8f" fontFamily="Arial, Helvetica, sans-serif" letterSpacing="0.2">
+              YES BANK
+            </text>
+          </g>
+        </Box>
+      );
     case "yes-ace":
       // Teal silk with soft folds and a big thin "ACE".
       return (
@@ -256,37 +271,46 @@ export function CardArt({ art }: { art: Art }) {
         </Box>
       );
     case "cred-indusind":
-      // Graphite CRED card: brushed diagonal sheen, CRED's shield mark and wordmark, IndusInd's maroon band.
+      // Brushed silver metal: a darker middle band with the chip on its right, a thin divider at the top,
+      // CRED's shield top-left, IndusInd Bank top-right, and a coral block with a frosted panel at the bottom right.
       return (
         <Box>
           <defs>
-            <linearGradient id={`${u}b`} x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id={`${u}sh`} x1="0" y1="0" x2="1" y2="1">
               <stop offset="0" stopColor="#fff" stopOpacity="0" />
-              <stop offset="0.48" stopColor="#fff" stopOpacity="0.07" />
-              <stop offset="0.52" stopColor="#fff" stopOpacity="0.02" />
+              <stop offset="0.42" stopColor="#fff" stopOpacity="0.4" />
+              <stop offset="0.5" stopColor="#fff" stopOpacity="0.08" />
+              <stop offset="0.62" stopColor="#8a8a8a" stopOpacity="0.12" />
               <stop offset="1" stopColor="#fff" stopOpacity="0" />
             </linearGradient>
+            <linearGradient id={`${u}ch`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#f2f2f2" />
+              <stop offset="0.5" stopColor="#a9a9ab" />
+              <stop offset="1" stopColor="#e4e4e6" />
+            </linearGradient>
           </defs>
-          {Array.from({ length: 14 }, (_, i) => (
-            <path key={i} d={`M${-40 + i * 28} 202 L${80 + i * 28} 0`} stroke="#fff" strokeOpacity="0.025" strokeWidth="9" />
-          ))}
-          <rect width="320" height="202" fill={`url(#${u}b)`} />
-          {/* CRED shield + wordmark */}
-          <g transform="translate(18 16)">
-            <path d="M8 0 L16 3 L16 11 C16 16 12 19 8 21 C4 19 0 16 0 11 L0 3 Z" fill="none" stroke="#e8e8ea" strokeWidth="1.6" />
-            <path d="M8 5 L12 7 L12 11 C12 13.5 10 15 8 16 C6 15 4 13.5 4 11 L4 7 Z" fill="#e8e8ea" opacity="0.85" />
-            <text x="23" y="16" fontSize="14" fontWeight="800" fill="#f1f1f3" letterSpacing="3.5" fontFamily="Arial, Helvetica, sans-serif">
-              CRED
-            </text>
+          {/* middle band and the divider above it */}
+          <rect x="0" y="74" width="320" height="66" fill="#cfcecb" opacity="0.75" />
+          <path d="M0 74 H320 M0 140 H320" stroke="#a9a8a5" strokeWidth="0.6" opacity="0.8" />
+          <path d="M115 0 V74" stroke="#a9a8a5" strokeWidth="0.6" opacity="0.8" />
+          {/* coral block + frosted panel, bottom right */}
+          <rect x="192" y="140" width="57" height="62" fill="#f07a68" />
+          <rect x="249" y="140" width="50" height="62" fill="#ffffff" opacity="0.35" stroke="#bdbcba" strokeWidth="0.6" />
+          {/* silver chip on the band */}
+          <g transform="translate(238 94)">
+            <rect width="40" height="30" rx="5" fill={`url(#${u}ch)`} stroke="#8d8d90" strokeWidth="0.7" />
+            <path d="M14 0 C 16 10, 16 20, 14 30 M26 0 C 24 10, 24 20, 26 30 M0 11 C 10 13, 30 13, 40 11 M0 19 C 10 17, 30 17, 40 19" fill="none" stroke="#7f7f82" strokeWidth="0.8" />
           </g>
-          {/* IndusInd Bank, top right, on a maroon tab */}
-          <g transform="translate(214 14)">
-            <rect x="0" y="0" width="92" height="20" rx="4" fill="#8c1c32" />
-            <text x="46" y="13.5" textAnchor="middle" fontSize="8.6" fontWeight="700" fill="#fff" letterSpacing="0.4" fontFamily="Arial, Helvetica, sans-serif">
-              IndusInd Bank
-            </text>
+          {/* brushed-metal sheen (under the logos, so they stay crisp) */}
+          <rect width="320" height="202" fill={`url(#${u}sh)`} />
+          {/* CRED shield */}
+          <g transform="translate(16 18)">
+            <path d="M10 0 L20 4 L20 14 C20 20 15 24 10 26 C5 24 0 20 0 14 L0 4 Z" fill="none" stroke="#4a4a4d" strokeWidth="2" />
+            <path d="M14 9 C 11 6, 6 8, 6 13 C 6 18, 11 19, 14 16" fill="none" stroke="#4a4a4d" strokeWidth="2" strokeLinecap="round" />
           </g>
-          <path d="M0 196 H320" stroke="#8c1c32" strokeWidth="6" opacity="0.9" />
+          <text x="304" y="34" textAnchor="end" fontSize="17" fontWeight="800" fontStyle="italic" fill="#3d3d40" letterSpacing="-0.3" fontFamily="Arial, Helvetica, sans-serif">
+            IndusInd Bank
+          </text>
         </Box>
       );
     case "idfc-millennia":
@@ -438,5 +462,5 @@ export function CardArt({ art }: { art: Art }) {
 
 /** Arts whose own logo sits top-right (so the card's name goes top-left without a separate issuer line). */
 export const ART_LOGO_TOP: Partial<Record<Art, true>> = {
-  "axis-neo": true, "axis-privilege": true, "amazon-pay": true, "hdfc-swiggy": true, "yes-ace": true, "onecard": true, "idfc-millennia": true, "canara": true, "sbi-bpcl": true,
+  "axis-neo": true, "axis-privilege": true, "amazon-pay": true, "hdfc-swiggy": true, "yes-ace": true, "onecard": true, "idfc-millennia": true, "canara": true, "sbi-bpcl": true, "cred-indusind": true,
 };
