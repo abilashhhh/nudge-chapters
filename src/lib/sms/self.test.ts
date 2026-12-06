@@ -123,3 +123,18 @@ describe("self transfers from bank SMS", () => {
     expect(r.p.tx).toMatchObject({ type: "income", account_id: "slice", amount: 5000 });
   });
 });
+
+describe("transfer to your account at another bank (IFSC in the message)", () => {
+  it("Dhanlaxmi → Canara via CRED: one transfer, and Canara learns its account number", () => {
+    const d = ds();
+    d.accounts.push({ ...acct("canara", "Canara Bank Account", "Canara Bank", null), card_last4: "8676" } as never);
+    const r = items(d, [
+      ["DHANBK-S", "A/c XX1766 debited Rs.15000.00 on 06-12-26 to A/c XX3450 (UPI Ref 670617457408).Not you? Call 044-42413000 or SMS BLOCKUPI to 918105754333-DhanlaxmiBank", "2026-12-06T08:54:43Z"],
+      ["DHANBK-T", 'INR 15,000.00 is debited from A/c XXXX1766 on 06-DEC-2026 - "UPI TXN: /670617457408-ABILASH N/Paid via CRED/7902253958@yescred/CNRB0000033/4172120261206000100449207". Aval Bal is INR 50,015.79. If not you , call 044-42413000 and to block your Debit Cards call 088-93553553.-DhanlaxmiBank', "2026-12-06T08:54:45Z"],
+    ]);
+    const keep = r.find((i) => i.p.state !== "duplicate")!;
+    expect(keep.p.tx).toMatchObject({ type: "transfer", account_id: "dhan", to_account_id: "canara", amount: 15000 });
+    expect(keep.p.learn).toEqual({ accountId: "canara", last4: "3450" });
+    expect(r.filter((i) => i.p.state === "duplicate")).toHaveLength(1);
+  });
+});
