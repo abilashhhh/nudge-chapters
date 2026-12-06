@@ -19,7 +19,7 @@ import type { Transaction } from "@/lib/types";
 import { useUI } from "@/lib/ui";
 import { Money } from "../money";
 import { Button } from "../ui/button";
-import { DateInput, Field, Input, Switch, Textarea } from "../ui/form";
+import { DateInput, Field, Input, Select, Switch, Textarea } from "../ui/form";
 import { Sheet } from "../ui/sheet";
 import { V2PageHeader } from "./ui";
 
@@ -58,6 +58,11 @@ export function useSmsItems(): Item[] {
 async function addItem({ row, p }: Item, matchBalance: boolean, latestForAccount: boolean) {
   const { add } = useStore.getState();
   if (!p.tx) return;
+  // A transfer needs both of your accounts: never send half of one to the database (it's refused).
+  if (p.tx.type === "transfer" && (!p.tx.account_id || !p.tx.to_account_id || p.tx.account_id === p.tx.to_account_id)) {
+    toast.error(p.tx.account_id ? "Choose which of your accounts got the money." : "Choose which of your accounts it came from.");
+    return;
+  }
   const before = p.balance && snapshot ? appBalance(snapshot.positions, p.balance.accountId) : null;
   const delta = (list: Transaction[]) => list.flatMap((t) => cashDeltas(t)).reduce((sum, [id, d]) => sum + (id === p.balance?.accountId ? d : 0), 0);
   let change = 0;
@@ -74,6 +79,8 @@ async function addItem({ row, p }: Item, matchBalance: boolean, latestForAccount
     tx = await add("transactions", { ...p.tx, tags: [...(p.tx.tags ?? []), `sms:${row.id}`] } as Partial<Transaction>);
   }
   await useSms.getState().mark(row.id, "added", tx.id);
+  // The message showed one of your account numbers: keep it, so the next one matches by itself.
+  if (p.learn) await useStore.getState().patch("accounts", p.learn.accountId, { last4: p.learn.last4 }).catch(() => undefined);
   const more: Transaction[] = [];
   for (const extra of p.also ?? []) more.push(await add("transactions", { ...extra, tags: [...(extra.tags ?? []), `sms:${row.id}`] } as Partial<Transaction>));
   if (!p.replaces) change = delta([tx, ...more]);
@@ -300,10 +307,37 @@ function SmsInboxSheet() {
                       Ignore — nothing to add
                     </Button>
                   )}
-                  {p.state !== "ignore" && tx && (p.account || p.card) && (
-                    <Button size="sm" variant="primary" loading={busy === row.id} icon={<Check className="h-3.5 w-3.5" />} onClick={() => run(row.id, () => addItem(it, matchBalance, true))}>
-                      Add
-                    </Button>
+                  {tx?.type === "transfer" && (!tx.account_id || !tx.to_account_id) ? (
+                    // Money moved between your own accounts but one side isn't named: pick it, then it's added.
+                    <Select
+                      aria-label={tx.account_id ? "Which account got it?" : "Which account did it come from?"}
+                      className="h-9 w-auto min-w-48 text-[13px]"
+                      value=""
+                      disabled={busy === row.id}
+                      onChange={(e) => {
+                        const id = e.target.value;
+                        if (!id) return;
+                        const fixed = { ...tx, ...(tx.account_id ? { to_account_id: id } : { account_id: id }) };
+                        void run(row.id, () => addItem({ row, p: { ...p, tx: fixed } }, matchBalance, true));
+                      }}
+                    >
+                      <option value="">{tx.account_id ? "Which account got it? →" : "Which account did it come from? →"}</option>
+                      {ds.accounts
+                        .filter((a) => !a.archived && a.id !== (tx.account_id ?? tx.to_account_id))
+                        .map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                    </Select>
+                  ) : (
+                    p.state !== "ignore" &&
+                    tx &&
+                    (p.account || p.card) && (
+                      <Button size="sm" variant="primary" loading={busy === row.id} icon={<Check className="h-3.5 w-3.5" />} onClick={() => run(row.id, () => addItem(it, matchBalance, true))}>
+                        Add
+                      </Button>
+                    )
                   )}
                   <Button
                     size="sm"

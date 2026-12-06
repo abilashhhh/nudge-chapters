@@ -36,7 +36,26 @@ export interface SmsProposal {
   replaces?: Transaction;
   /** More entries to add with this one (e.g. loading a wallet with a card: the wallet's side and the card's fee). */
   also?: (Partial<Transaction> & { type: TxType; amount: number; date: ISODate })[];
+  /** An account number the message revealed for one of your accounts (saved on it, so next time it matches by itself). */
+  learn?: { accountId: string; last4: string };
   parsed: ParsedSms;
+}
+
+/** Bank of an IFSC code ("CNRB0000033" → Canara), matched against your accounts' bank / name. */
+const IFSC_BANK: Record<string, RegExp> = {
+  CNRB: /canara/i, SBIN: /\bsbi\b|state bank/i, HDFC: /hdfc/i, ICIC: /icici/i, UTIB: /axis/i, KKBK: /kotak/i, DLXB: /dhan[a]?laxmi/i,
+  YESB: /\byes\b/i, IDFB: /idfc/i, INDB: /indusind/i, BARB: /baroda|\bbob\b/i, PUNB: /\bpnb\b|punjab national/i, UBIN: /union bank/i,
+  FDRL: /federal/i, IOBA: /indian overseas|\biob\b/i, IDIB: /indian bank/i, NESF: /slice/i, AUBL: /\bau\b/i, CSBK: /\bcsb\b/i, SIBL: /south indian/i,
+};
+/** Your account at the bank named by an IFSC code in the message, other than `not`. */
+function accountByIfsc(ds: Dataset, body: string, not?: string): Account | undefined {
+  for (const m of body.matchAll(/\b([A-Z]{4})0[A-Z0-9]{6}\b/g)) {
+    const re = IFSC_BANK[m[1]];
+    if (!re) continue;
+    const hit = ds.accounts.filter((a) => !a.archived && a.id !== not && re.test(`${a.institution ?? ""} ${a.name}`));
+    if (hit.length === 1) return hit[0];
+  }
+  return undefined;
 }
 
 /** Your own names as banks write them ("ABILASH N"), to spot money you send to yourself. */
@@ -180,8 +199,15 @@ export function proposeFromSms(row: SmsRow, p: ParsedSms, ds: Dataset, positions
   const dup = findDuplicate(ds, amount, date, { accountId: account.id }, p.ref);
 
   // Your own money moving between your accounts: the message names your other account, or you as the payee/payer.
-  const counter = p.counterLast4 ? ds.accounts.find((a) => !a.archived && a.id !== account.id && (ends(a.last4, p.counterLast4) || ends(a.card_last4, p.counterLast4))) : undefined;
-  if (counter || mentions(row.body, selfNames(ds))) {
+  let counter = p.counterLast4 ? ds.accounts.find((a) => !a.archived && a.id !== account.id && (ends(a.last4, p.counterLast4) || ends(a.card_last4, p.counterLast4))) : undefined;
+  const toSelf = mentions(row.body, selfNames(ds));
+  // Paid to yourself at another bank ("…ABILASH N/…/CNRB0000033"): that bank's account is the other side.
+  let learn: SmsProposal["learn"];
+  if (!counter && toSelf) {
+    counter = accountByIfsc(ds, row.body, account.id);
+    if (counter && p.counterLast4 && !counter.last4) learn = { accountId: counter.id, last4: p.counterLast4 };
+  }
+  if (counter || toSelf) {
     const from = p.direction === "debit" ? account : counter;
     const to = p.direction === "debit" ? counter : account;
     const tx = { ...base, type: "transfer" as const, account_id: from?.id ?? null, to_account_id: to?.id ?? null, card_id: null, description: "Self transfer", category: null };
@@ -202,6 +228,7 @@ export function proposeFromSms(row: SmsRow, p: ParsedSms, ds: Dataset, positions
       tx,
       account,
       balance,
+      learn,
       parsed: p,
     };
   }
@@ -271,6 +298,11 @@ export function pairSms(items: Item[], ds: Dataset): Item[] {
     // Keep the balance from whichever message had it.
     const bal = list.find((i) => i.p.balance)?.p.balance;
     if (bal && !best.p.balance) best.p.balance = bal;
+    // A transfer to yourself: the other message may give the receiving account's number ("to A/c XX3450").
+    const toId = best.p.tx?.type === "transfer" ? best.p.tx.to_account_id : null;
+    const toAcc = toId ? ds.accounts.find((a) => a.id === toId) : undefined;
+    const num = list.map((i) => i.p.parsed.counterLast4).find((n) => !!n && n !== best.p.parsed.last4);
+    if (toAcc && num && !toAcc.last4 && !best.p.learn) best.p.learn = { accountId: toAcc.id, last4: num };
     for (const i of list) if (i !== best) dupOf(i, "Same payment as another message");
   }
   // 2. Two halves of a transfer to yourself.
