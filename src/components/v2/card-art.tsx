@@ -255,6 +255,40 @@ export function CardArt({ art }: { art: Art }) {
           </g>
         </Box>
       );
+    case "cred-indusind":
+      // Graphite CRED card: brushed diagonal sheen, CRED's shield mark and wordmark, IndusInd's maroon band.
+      return (
+        <Box>
+          <defs>
+            <linearGradient id={`${u}b`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stopColor="#fff" stopOpacity="0" />
+              <stop offset="0.48" stopColor="#fff" stopOpacity="0.07" />
+              <stop offset="0.52" stopColor="#fff" stopOpacity="0.02" />
+              <stop offset="1" stopColor="#fff" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {Array.from({ length: 14 }, (_, i) => (
+            <path key={i} d={`M${-40 + i * 28} 202 L${80 + i * 28} 0`} stroke="#fff" strokeOpacity="0.025" strokeWidth="9" />
+          ))}
+          <rect width="320" height="202" fill={`url(#${u}b)`} />
+          {/* CRED shield + wordmark */}
+          <g transform="translate(18 16)">
+            <path d="M8 0 L16 3 L16 11 C16 16 12 19 8 21 C4 19 0 16 0 11 L0 3 Z" fill="none" stroke="#e8e8ea" strokeWidth="1.6" />
+            <path d="M8 5 L12 7 L12 11 C12 13.5 10 15 8 16 C6 15 4 13.5 4 11 L4 7 Z" fill="#e8e8ea" opacity="0.85" />
+            <text x="23" y="16" fontSize="14" fontWeight="800" fill="#f1f1f3" letterSpacing="3.5" fontFamily="Arial, Helvetica, sans-serif">
+              CRED
+            </text>
+          </g>
+          {/* IndusInd Bank, top right, on a maroon tab */}
+          <g transform="translate(214 14)">
+            <rect x="0" y="0" width="92" height="20" rx="4" fill="#8c1c32" />
+            <text x="46" y="13.5" textAnchor="middle" fontSize="8.6" fontWeight="700" fill="#fff" letterSpacing="0.4" fontFamily="Arial, Helvetica, sans-serif">
+              IndusInd Bank
+            </text>
+          </g>
+          <path d="M0 196 H320" stroke="#8c1c32" strokeWidth="6" opacity="0.9" />
+        </Box>
+      );
     case "idfc-millennia":
       // Terracotta card with a blue character in round orange sunglasses.
       return (
