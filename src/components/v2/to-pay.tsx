@@ -65,31 +65,18 @@ function Cards() {
   const { ds, positions, today, ctx } = useFinance();
   const months = useGridMonths();
   const events = useRangeEvents(months);
-  const data = useMemo(() => cardGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
+  const grid = useMemo(() => cardGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const ui = useUI.getState();
   const router = useRouter();
-  const month = today.slice(0, 7);
   const ahead = useCardBillsAhead();
-  const owed = (id: string) => positions.cards.get(id)?.outstanding ?? 0;
-  // Cards with something to pay first (late, then due this month by date, then later dues), then paid, then nothing due.
-  const rank = (id: string): [number, string] => {
-    const b = ahead.get(id) ?? [];
-    const now = b[0];
-    const pend = b.filter((x) => x.status !== "none" && x.status !== "skipped" && x.status !== "paid");
-    if (now?.status === "late") return [0, now.due];
-    if (pend[0] && pend[0].month === now?.month) return [1, pend[0].due];
-    if (pend[0]) return [2, pend[0].due];
-    if (now?.status === "paid") return [3, now.due];
-    return [4, "9999"];
-  };
+  // Biggest amount due first (the next bill still to pay), then cards with nothing due; tracked-separately last.
+  const dueOf = (id: string) => (ahead.get(id) ?? []).find((x) => x.status !== "none" && x.status !== "skipped" && x.status !== "paid")?.amount ?? 0;
   const cards = ds.credit_cards
     .filter((c) => !c.archived)
-    .sort((a, b) => {
-      const [ra, da] = rank(a.id);
-      const [rb, db] = rank(b.id);
-      // Cards tracked separately go last.
-      return Number(!!a.track_separately) - Number(!!b.track_separately) || ra - rb || da.localeCompare(db) || owed(b.id) - owed(a.id);
-    });
+    .sort((a, b) => Number(!!a.track_separately) - Number(!!b.track_separately) || dueOf(b.id) - dueOf(a.id) || a.name.localeCompare(b.name));
+  // The month table in the same order as the cards.
+  const order = new Map(cards.map((c, i) => [c.id, i]));
+  const data = useMemo(() => ({ ...grid, groups: [...grid.groups].sort((x, y) => (order.get(x.ref?.id ?? "") ?? 999) - (order.get(y.ref?.id ?? "") ?? 999)) }), [grid, cards.map((c) => c.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const shared = (c: (typeof cards)[number]) => {
     const k = c.shared_limit_group?.trim().toLowerCase();
     if (!k || cards.filter((x) => x.shared_limit_group?.trim().toLowerCase() === k).length < 2) return undefined;
