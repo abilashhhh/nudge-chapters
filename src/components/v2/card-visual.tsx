@@ -191,13 +191,16 @@ export function Plastic({ skin, issuer, title, kindLabel, last4, network, badge,
       <button ref={ref} type="button" onClick={onClick} onPointerMove={tilt} onPointerLeave={reset} aria-label={ariaLabel} className={shell} style={{ background: skin.bg, animationDelay: `${index * 70}ms` } as CSSProperties}>
         <CardArt art={skin.art} />
         {/* A soft shade under the text, so the amount stays readable over the picture. */}
-        <span
-          className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-[58%]", skin.ink === "light" ? "bg-gradient-to-t from-black/70 via-black/35 to-transparent" : "bg-gradient-to-t from-white/75 via-white/35 to-transparent")}
-          aria-hidden
-        />
+        {skin.art !== "cred-indusind" && (
+          <span
+            className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-[58%]", skin.ink === "light" ? "bg-gradient-to-t from-black/70 via-black/35 to-transparent" : "bg-gradient-to-t from-white/75 via-white/35 to-transparent")}
+            aria-hidden
+          />
+        )}
         <span className="credit-card-sheen pointer-events-none absolute inset-0" aria-hidden />
         <span className="absolute left-[5%] top-[31%] flex max-w-[62%] items-center gap-[calc(10*0.2941cqw)]">
-          {chip && <Chip />}
+          {/* (The CRED IndusInd card has its chip drawn on the right, as on the real card.) */}
+          {chip && skin.art !== "cred-indusind" && <Chip />}
           <Contactless className={cn("shrink-0 opacity-85", split && "text-[#1d1d1f]")} />
           {badgeEl}
         </span>

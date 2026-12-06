@@ -6,7 +6,7 @@ export type Motif = "swoosh" | "smile" | "lines" | "band" | "metal" | "neon" | "
 
 /** Full artwork drawn from the real card (see components/v2/card-art.tsx). */
 export type Art =
-  | "axis-neo" | "axis-privilege" | "amazon-pay" | "sbi-bpcl" | "hdfc-swiggy" | "axis-flipkart" | "yes-ace" | "onecard" | "idfc-millennia" | "cred-indusind"
+  | "axis-neo" | "axis-privilege" | "amazon-pay" | "sbi-bpcl" | "hdfc-swiggy" | "axis-flipkart" | "yes-ace" | "onecard" | "idfc-millennia" | "cred-indusind" | "kiwi"
   | "kotak" | "dhanlaxmi" | "canara" | "sbi-global";
 
 export interface Skin {
@@ -38,10 +38,11 @@ const CREDIT: [RegExp, Skin][] = [
   [/amazon/i, { bg: g("#303236", "#1f2124", 160), ink: "light", accent: "#ff9900", motif: "plain", art: "amazon-pay" }],
   [/bpcl/i, { bg: g("#121213", "#060606", 160), ink: "light", accent: "#e7b84a", motif: "plain", art: "sbi-bpcl", tier: "Platinum" }],
   [/swiggy/i, { bg: "linear-gradient(170deg, #ffa53a 0%, #ff6f3c 32%, #f2457f 64%, #6c47ff 100%)", ink: "light", accent: "#fff3e6", motif: "plain", art: "hdfc-swiggy", tier: "World" }],
+  [/\bkiwi\b/i, { bg: "linear-gradient(135deg, #9fe33a 0%, #b4ee46 50%, #c6f75a 100%)", ink: "dark", accent: "#1f3b8f", motif: "plain", art: "kiwi", network: "RuPay" }],
   [/\bace\b/i, { bg: "linear-gradient(135deg, #6cc6d4 0%, #3a9db6 45%, #227b94 100%)", ink: "light", accent: "#d7f3f8", motif: "plain", art: "yes-ace", tier: "Platinum" }],
   [/onecard|one card|\bbob\b/i, { bg: g("#1b1b1c", "#0c0c0c", 160), ink: "light", accent: "#c9c9cf", motif: "plain", art: "onecard", tier: "Signature" }],
   [/millennia/i, { bg: g("#c24f43", "#a63a31", 160), ink: "light", accent: "#ffd2c8", motif: "plain", art: "idfc-millennia" }],
-  [/indusind|cred.*indus/i, { bg: "linear-gradient(150deg, #2a2a2d 0%, #141416 55%, #0a0a0b 100%)", ink: "light", accent: "#8c1c32", motif: "plain", art: "cred-indusind", network: "RuPay" }],
+  [/indusind|cred.*indus/i, { bg: "linear-gradient(135deg, #f1f1f0 0%, #dcdcda 45%, #ececeb 70%, #d2d2d0 100%)", ink: "dark", accent: "#f07a68", motif: "plain", art: "cred-indusind", network: "RuPay" }],
   [/swiggy/i, { bg: g("#ff8a1f", "#e8580c"), ink: "light", mark: "SWIGGY", markStyle: "bold", accent: "#fff3e6", motif: "swoosh" }],
   [/amazon/i, { bg: g("#232f3e", "#0f1419"), ink: "light", mark: "amazon pay", markStyle: "lower", accent: "#ff9900", motif: "smile" }],
   [/millennia/i, { bg: g("#9c1d2c", "#4a0d16"), ink: "light", mark: "MILLENNIA", markStyle: "spaced", accent: "#f2b8c0", motif: "lines" }],
