@@ -103,6 +103,10 @@ function merchantOf(text: string): string | null {
   ];
   for (const p of pats) for (const m of text.matchAll(new RegExp(p.source, "gi"))) {
     let v = clean(m[1]).replace(/^(?:neft|imps|rtgs|upi)\s+(?:from|by)\s+/i, "");
+    // "at UPI INSTAMART" (IndusInd): the shop is after the "UPI".
+    v = v.replace(/^upi[\s-]+(?=[a-z0-9])/i, "");
+    // Help text, not a payee: "To dispute, call …", "to block", "to report", "to know your balance".
+    if (/^(dispute|block|report|unsubscribe|call|know|check|view|avoid|stop|opt)\b/i.test(v)) continue;
     // Not a merchant: an account / card mention, a bank name, or a date.
     if (/^(a\/?c|ac|acct|account|card|your|xx|\*|ending|bank|upi|imps|neft|rtgs|the)\b/i.test(v) || /^\d+$/.test(v) || v.length < 2) continue;
     // A UPI id: keep the readable part (swiggy@icici → swiggy).

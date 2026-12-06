@@ -6,7 +6,7 @@ export type Motif = "swoosh" | "smile" | "lines" | "band" | "metal" | "neon" | "
 
 /** Full artwork drawn from the real card (see components/v2/card-art.tsx). */
 export type Art =
-  | "axis-neo" | "axis-privilege" | "amazon-pay" | "sbi-bpcl" | "hdfc-swiggy" | "axis-flipkart" | "yes-ace" | "onecard" | "idfc-millennia"
+  | "axis-neo" | "axis-privilege" | "amazon-pay" | "sbi-bpcl" | "hdfc-swiggy" | "axis-flipkart" | "yes-ace" | "onecard" | "idfc-millennia" | "cred-indusind"
   | "kotak" | "dhanlaxmi" | "canara" | "sbi-global";
 
 export interface Skin {
@@ -41,6 +41,7 @@ const CREDIT: [RegExp, Skin][] = [
   [/\bace\b/i, { bg: "linear-gradient(135deg, #6cc6d4 0%, #3a9db6 45%, #227b94 100%)", ink: "light", accent: "#d7f3f8", motif: "plain", art: "yes-ace", tier: "Platinum" }],
   [/onecard|one card|\bbob\b/i, { bg: g("#1b1b1c", "#0c0c0c", 160), ink: "light", accent: "#c9c9cf", motif: "plain", art: "onecard", tier: "Signature" }],
   [/millennia/i, { bg: g("#c24f43", "#a63a31", 160), ink: "light", accent: "#ffd2c8", motif: "plain", art: "idfc-millennia" }],
+  [/indusind|cred.*indus/i, { bg: "linear-gradient(150deg, #2a2a2d 0%, #141416 55%, #0a0a0b 100%)", ink: "light", accent: "#8c1c32", motif: "plain", art: "cred-indusind", network: "RuPay" }],
   [/swiggy/i, { bg: g("#ff8a1f", "#e8580c"), ink: "light", mark: "SWIGGY", markStyle: "bold", accent: "#fff3e6", motif: "swoosh" }],
   [/amazon/i, { bg: g("#232f3e", "#0f1419"), ink: "light", mark: "amazon pay", markStyle: "lower", accent: "#ff9900", motif: "smile" }],
   [/millennia/i, { bg: g("#9c1d2c", "#4a0d16"), ink: "light", mark: "MILLENNIA", markStyle: "spaced", accent: "#f2b8c0", motif: "lines" }],

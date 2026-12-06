@@ -190,6 +190,11 @@ export function Plastic({ skin, issuer, title, kindLabel, last4, network, badge,
     return (
       <button ref={ref} type="button" onClick={onClick} onPointerMove={tilt} onPointerLeave={reset} aria-label={ariaLabel} className={shell} style={{ background: skin.bg, animationDelay: `${index * 70}ms` } as CSSProperties}>
         <CardArt art={skin.art} />
+        {/* A soft shade under the text, so the amount stays readable over the picture. */}
+        <span
+          className={cn("pointer-events-none absolute inset-x-0 bottom-0 h-[58%]", skin.ink === "light" ? "bg-gradient-to-t from-black/70 via-black/35 to-transparent" : "bg-gradient-to-t from-white/75 via-white/35 to-transparent")}
+          aria-hidden
+        />
         <span className="credit-card-sheen pointer-events-none absolute inset-0" aria-hidden />
         <span className="absolute left-[5%] top-[31%] flex max-w-[62%] items-center gap-[calc(10*0.2941cqw)]">
           {chip && <Chip />}
@@ -262,15 +267,27 @@ export interface CardVisualProps {
   usedLabel?: string;
   due?: string | null;
   dueTone?: "late" | "soon" | "paid" | null;
+  /** What's left to pay, shown large on the front (like a bank card's balance). */
+  toPay?: { amount: ReactNode; label: string; tone?: "late" | "soon" | "paid" | null };
   onClick?: () => void;
   className?: string;
   index?: number;
 }
 
 /** A credit card, drawn like the real one. */
-export function CardVisual({ card, used, usedLabel, due, dueTone, onClick, className, index }: CardVisualProps) {
+export function CardVisual({ card, used, usedLabel, due, dueTone, toPay, onClick, className, index }: CardVisualProps) {
   const skin = skinFor("credit", card.name, card.issuer, card.color);
   const pct = used == null ? null : Math.max(0, Math.min(1, used));
+  // With the amount to pay on the front, the limit used is one short line under it.
+  const footer = toPay ? (
+    <>
+      <span className={cn("block truncate text-[length:calc(10*0.2941cqw)] uppercase tracking-wider", toPay.tone === "late" ? "text-[#ffb4b6]" : "opacity-75")}>{toPay.label}</span>
+      <span className="num block truncate text-[length:calc(18*0.2941cqw)] font-semibold leading-tight">{toPay.amount}</span>
+      {(usedLabel || pct != null) && <span className="mt-[calc(2*0.2941cqw)] block truncate text-[length:calc(9*0.2941cqw)] uppercase tracking-wider opacity-60">{usedLabel ?? `Limit used · ${Math.round((pct ?? 0) * 100)}%`}</span>}
+    </>
+  ) : pct != null ? (
+    <UsedBar pct={pct} label={usedLabel ?? `Limit used · ${Math.round(pct * 100)}%`} />
+  ) : undefined;
   return (
     <Plastic
       skin={skin}
@@ -279,9 +296,9 @@ export function CardVisual({ card, used, usedLabel, due, dueTone, onClick, class
       kindLabel="Credit"
       last4={card.last4}
       network={card.network}
-      badge={due}
+      badge={toPay ? null : due}
       badgeTone={dueTone}
-      footer={pct != null ? <UsedBar pct={pct} label={usedLabel ?? `Limit used · ${Math.round(pct * 100)}%`} /> : undefined}
+      footer={footer}
       onClick={onClick}
       ariaLabel={`${card.name}${card.last4 ? ` ending ${card.last4}` : ""}${due ? `, ${due}` : ""}`}
       className={className}

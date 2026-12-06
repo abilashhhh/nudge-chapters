@@ -91,3 +91,11 @@ describe("review fixes", () => {
     expect(parseSms("Your HDFC Bank Debit Card XX1234 has been credited with a refund of Rs 450.00", "HDFCBK", "2026-11-12").direction).toBe("credit");
   });
 });
+
+describe("IndusInd card spends", () => {
+  it("read the shop after 'at UPI', not the 'To dispute' help text", () => {
+    const p = parseSms("INR 440.00 spent on IndusInd Card XX5819 on 15-11-2026 03:41:25 pm at UPI INSTAMART. Avl Lmt: INR 96,395.31. To dispute, call 18602677777/SMS BLOCK 5819 to 5676757", "INDUSB", "2026-12-06");
+    expect(p.merchant).toBe("INSTAMART");
+    expect([p.amount, p.last4, p.instrument, p.direction, p.date]).toEqual([440, "5819", "card", "debit", "2026-11-15"]);
+  });
+});

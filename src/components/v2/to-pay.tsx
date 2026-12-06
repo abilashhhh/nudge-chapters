@@ -1,7 +1,8 @@
 "use client";
 
 import { Check, ChevronRight, CreditCard, Landmark, PiggyBank, Receipt } from "lucide-react";
-import { FlipCard, useCardBillsAhead } from "./card-flip";
+import { cardToPay, useCardBillsAhead } from "./card-flip";
+import { CardVisual } from "./card-visual";
 import { EntityIcon } from "./entity-icon";
 import { UpcomingPayments } from "./upcoming";
 import { CardActions, cardDatesLabel } from "./card-actions";
@@ -98,27 +99,18 @@ function Cards() {
     <>
     {cards.length > 0 && (
       <section aria-label="Your cards" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-        {cards.map((c, i) => {
-          const g = data.groups.find((x) => x.ref?.id === c.id);
-          const cell = g?.total.cells[month];
-          const tone = !cell || cell.amount <= 0 ? null : cell.status === "paid" ? "paid" : cell.status === "late" ? "late" : cell.status === "due" ? "soon" : null;
-          const due = cell && cell.amount > 0 ? `${formatMoney(cell.amount, ctx)} ${cell.status === "paid" ? "paid" : cell.status === "late" ? "late" : "due"}` : null;
-          return (
-            <div key={c.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-              <FlipCard
-                card={c}
-                index={i}
-                used={positions.cards.get(c.id)?.utilization}
-                usedLabel={c.track_separately ? "Tracked separately · not counted" : shared(c)}
-                due={due}
-                dueTone={tone}
-                bills={ahead.get(c.id) ?? []}
-                owed={positions.cards.get(c.id)?.outstanding}
-                onOpen={() => router.push(`/to-pay/card?id=${c.id}`)}
-              />
-            </div>
-          );
-        })}
+        {cards.map((c, i) => (
+          <div key={c.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
+            <CardVisual
+              card={c}
+              index={i}
+              used={positions.cards.get(c.id)?.utilization}
+              usedLabel={c.track_separately ? "Tracked separately · not counted" : shared(c)}
+              toPay={cardToPay(ahead.get(c.id) ?? [], (n) => formatMoney(n, ctx, { decimals: true }))}
+              onClick={() => router.push(`/to-pay/card?id=${c.id}`)}
+            />
+          </div>
+        ))}
       </section>
     )}
     <MonthGrid

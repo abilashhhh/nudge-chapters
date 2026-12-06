@@ -20,8 +20,8 @@ import { Button } from "../ui/button";
 import { EmptyState, Segmented } from "../ui/misc";
 import { useHoldingHistory } from "../price-refresher";
 import { initials } from "./entity-icon";
-import { AccountVisual } from "./card-visual";
-import { FlipCard, useCardBillsAhead } from "./card-flip";
+import { AccountVisual, CardVisual } from "./card-visual";
+import { cardToPay, useCardBillsAhead } from "./card-flip";
 import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
 import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section";
@@ -228,14 +228,12 @@ export function CardDetailScreen() {
       <Back href="/to-pay?tab=cards" label="Credit cards" />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <FlipCard
-            bills={bills}
-            owed={cp.outstanding}
+          <CardVisual
             card={card}
             used={cp.utilization}
             usedLabel={card.track_separately ? "Tracked separately · not counted" : mates.length ? `Shared limit used · ${Math.round(cp.utilization * 100)}%` : undefined}
-            due={next ? `${m(next.amount)} due ${formatDate(next.due, "short")}` : "Nothing to pay"}
-            dueTone={next ? (next.status === "late" ? "late" : next.due <= addDays(today, 7) ? "soon" : null) : "paid"}
+            toPay={cardToPay(bills, (n) => formatMoney(n, ctx, { decimals: true }))}
+            onClick={() => ui.openEditor("card", card.id)}
           />
           <CardActions card={card} />
         </div>
