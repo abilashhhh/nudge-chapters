@@ -5,6 +5,7 @@ import { formatDate } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import type { Transaction } from "@/lib/types";
+import { clearMatch } from "@/lib/bank-match";
 import { Switch } from "./ui/form";
 
 /** "Money's already in my bank account" switch plus the list of bank entries it could be. */
@@ -34,8 +35,9 @@ export function BankMatchPicker({
         checked={on}
         onChange={(v) => {
           setOn(v);
+          // Pick a bank entry for you only when its amount clearly matches; otherwise "none of these" (balance unchanged).
           if (!v) setPicked(null);
-          else if (matches[0] && !picked) setPicked(matches[0].id);
+          else if (!picked) setPicked(clearMatch(matches, amount)?.id ?? null);
         }}
         label={dir === "in" ? "Money's already in my bank account" : "Already taken from my bank account"}
         help={on ? undefined : "Turn on if your bank balance already shows it (for example, added from a bank SMS), so it isn't counted twice."}

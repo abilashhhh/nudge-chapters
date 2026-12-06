@@ -216,8 +216,10 @@ function TransactionForm({ preset, editing, onClose }: { preset: Partial<Transac
       }
     }
     const needsAccount: TxType[] = ["income", "transfer", "card_payment", "lend", "lend_repayment", "borrow", "borrow_repayment", "loan_prepayment", "chit_installment", "chit_payout", "adjustment"];
-    if (needsAccount.includes(type) && !body.account_id) e.account_id = "Choose an account";
-    if (type === "loan_emi" && !body.card_id && !body.account_id) e.account_id = "Choose an account";
+    // "Already in my bank account": the bank side was recorded elsewhere (or isn't tracked), so no account is needed.
+    const bankSideDone = !!bankDir && inBank;
+    if (needsAccount.includes(type) && !body.account_id && !bankSideDone) e.account_id = "Choose an account";
+    if (type === "loan_emi" && !body.card_id && !body.account_id && !bankSideDone) e.account_id = "Choose an account";
     if (type === "transfer") {
       if (!body.to_account_id) e.to_account_id = "Choose where it went";
       else if (body.to_account_id === body.account_id) e.to_account_id = "Choose a different account";

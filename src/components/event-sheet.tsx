@@ -148,7 +148,8 @@ function EventDetail({ e, onClose, initialMode = "view" }: { e: FinEvent; onClos
   const settle = () =>
     run(async () => {
       if (!amount || amount <= 0) return;
-      if (needsAccount && !account) {
+      // "Already in my bank account": the bank side is recorded (or not tracked), so no account is needed.
+      if (needsAccount && !account && !inBank) {
         toast.error(`Choose the account it was ${flowIn ? "received into" : "paid from"}.`);
         throw new Error("account required");
       }
@@ -256,7 +257,7 @@ function EventDetail({ e, onClose, initialMode = "view" }: { e: FinEvent; onClos
             <div className="flex justify-end gap-2">
               <Button onClick={() => setMode("view")}>Back</Button>
               {mode === "settle" && (
-                <Button variant="primary" loading={busy} onClick={settle} disabled={!amount || (needsAccount && !isCardOnly && !account)}>
+                <Button variant="primary" loading={busy} onClick={settle} disabled={!amount || (needsAccount && !isCardOnly && !account && !inBank)}>
                   Save as {verb}
                 </Button>
               )}
