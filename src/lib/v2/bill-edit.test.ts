@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildEvents } from "../engine/events";
 import { computePositions } from "../engine/ledger";
 import type { CardStatement, CreditCard, Dataset, EventOverride, Loan, Transaction } from "../types";
-import { planBillEdit } from "./bill-edit";
+import { coveredBill, openingForBill, planBillEdit } from "./bill-edit";
 
 const TODAY = "2026-12-24";
 
@@ -108,5 +108,32 @@ describe("Edit bill", () => {
     const after = edit(ds, "2026-12-31", 2_300);
     expect(after.card_statements[0].total_due).toBe(1_800);
     expect(amounts(after)["2026-12-31"]).toBe(2_300);
+  });
+});
+
+describe("a bill the card's credit covers", () => {
+  // ₹1,819.07 owed on 13 Dec, ₹3,763.70 paid since: ₹1,944.63 in credit, more than January's ₹1,798.33 EMI.
+  const ds = dsWith({
+    credit_cards: [card({ opening_outstanding: 1_819.07, opening_date: "2026-12-13" })],
+    loans: [{ ...emi, principal: 8_991.65, emi_amount: 1_798.33 }],
+    transactions: [{ ...spend("2026-12-20", 3_763.7), type: "card_payment" }],
+  });
+
+  it("has no bill to edit until the balance is corrected, then reads what the bank shows", () => {
+    expect(amounts(ds)["2027-01-20"]).toBeUndefined();
+    expect(amounts(ds)["2027-02-20"]).toBe(1_652.03);
+    const covered = coveredBill(ds, ds.credit_cards[0], "2027-01-20", TODAY)!;
+    expect(covered.base).toBe(-146.3);
+    const after = { ...ds, credit_cards: [{ ...ds.credit_cards[0], opening_outstanding: openingForBill(ds.credit_cards[0], covered, 1_819.07) }] };
+    expect(amounts(after)["2027-01-20"]).toBe(1_819.07);
+    expect(amounts(after)["2027-02-20"]).toBe(1_798.33);
+    expect(after.transactions).toEqual(ds.transactions);
+  });
+
+  it("is only offered for the next bill, and not for a normal one", () => {
+    expect(coveredBill(ds, ds.credit_cards[0], "2027-02-20", TODAY)).toBeNull();
+    const more = { ...ds, transactions: [{ ...ds.transactions[0], amount: 6_000 }] };
+    expect(amounts(more)["2027-02-20"]).toBeUndefined();
+    expect(coveredBill(more, more.credit_cards[0], "2027-02-20", TODAY)).toBeNull();
   });
 });

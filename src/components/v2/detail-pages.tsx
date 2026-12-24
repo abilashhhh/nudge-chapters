@@ -15,6 +15,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMoney, formatPct } from "@/lib/money";
 import type { Transaction } from "@/lib/types";
 import { useUI } from "@/lib/ui";
+import { coveredBill } from "@/lib/v2/bill-edit";
 import { holdingColors } from "@/lib/v2/card-skins";
 import { Money } from "../money";
 import { Button } from "../ui/button";
@@ -22,7 +23,7 @@ import { EmptyState, Segmented } from "../ui/misc";
 import { useHoldingHistory } from "../price-refresher";
 import { initials } from "./entity-icon";
 import { AccountVisual, CardVisual } from "./card-visual";
-import { EditBillSheet } from "./bill-edit";
+import { CoveredBillSheet, EditBillSheet } from "./bill-edit";
 import { cardToPay, useCardBillsAhead } from "./card-flip";
 import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
@@ -202,6 +203,10 @@ export function CardDetailScreen() {
   const ahead = useCardBillsAhead();
   const [plan, setPlan] = useState<string | null>(null);
   const [editBill, setEditBill] = useState<FinEvent[] | null>(null);
+  const [fixCovered, setFixCovered] = useState(false);
+  // The first bill still to pay may only be its EMIs and spends, with no bill behind it: the card's credit covers it.
+  const firstOpen = card ? ahead.get(card.id)?.find((b) => b.status !== "none" && b.status !== "skipped" && b.status !== "paid") : undefined;
+  const covered = useMemo(() => (card && firstOpen && !firstOpen.open.length ? coveredBill(ds, card, firstOpen.due, today) : null), [ds, card, firstOpen, today]);
   const m = (n: number) => formatMoney(n, ctx);
   if (!card || !cp)
     return (
@@ -263,12 +268,12 @@ export function CardDetailScreen() {
                     <span className="min-w-0 flex-1">
                       <span className="block text-[14px] font-medium">Due {formatDate(b.due, "medium")}</span>
                       <span className={cn("block text-[12px]", b.status === "late" ? "text-danger" : "text-ink-3")}>
-                        {b.status === "late" ? "Late" : b.status === "partial" ? "Part paid" : typed(b) ? "Amount you typed" : b.estimated ? "Spends so far — can still grow" : "Bill"}
+                        {b.status === "late" ? "Late" : b.status === "partial" ? "Part paid" : !b.open.length && cp.outstanding < -0.5 ? "Covered by extra you paid" : typed(b) ? "Amount you typed" : b.estimated ? "Spends so far — can still grow" : "Bill"}
                       </span>
                     </span>
                     <Money value={b.amount} decimals className="shrink-0 text-[15px] font-semibold" />
-                    {b.open.length > 0 && (
-                      <Button size="sm" aria-label={`Edit the bill due ${formatDate(b.due, "medium")}`} onClick={() => setEditBill(b.open)}>
+                    {(b.open.length > 0 || (covered && b === next)) && (
+                      <Button size="sm" aria-label={`Edit the bill due ${formatDate(b.due, "medium")}`} onClick={() => (b.open.length ? setEditBill(b.open) : setFixCovered(true))}>
                         Edit
                       </Button>
                     )}
@@ -330,6 +335,7 @@ export function CardDetailScreen() {
         />
       </div>
       {plan && <LoanPlanSheet loanId={plan} onClose={() => setPlan(null)} />}
+      {fixCovered && covered && next && <CoveredBillSheet card={card} due={next.due} shown={next.amount} credit={-cp.outstanding} covered={covered} onClose={() => setFixCovered(false)} />}
       {editBill && <EditBillSheet card={card} bills={editBill} onClose={() => setEditBill(null)} />}
     </>
   );
