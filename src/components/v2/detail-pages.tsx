@@ -9,6 +9,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { cn } from "@/lib/cn";
 import { addDays, addMonths, formatDate, formatMonth, monthKey } from "@/lib/dates";
+import type { FinEvent } from "@/lib/engine/events";
 import { cashDeltas } from "@/lib/engine/ledger";
 import { useFinance } from "@/lib/finance";
 import { formatMoney, formatPct } from "@/lib/money";
@@ -21,6 +22,7 @@ import { EmptyState, Segmented } from "../ui/misc";
 import { useHoldingHistory } from "../price-refresher";
 import { initials } from "./entity-icon";
 import { AccountVisual, CardVisual } from "./card-visual";
+import { EditBillSheet } from "./bill-edit";
 import { cardToPay, useCardBillsAhead } from "./card-flip";
 import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
@@ -199,6 +201,7 @@ export function CardDetailScreen() {
   const txs = useMemo(() => (card ? ds.transactions.filter((t) => t.card_id === card.id) : []), [ds.transactions, card]);
   const ahead = useCardBillsAhead();
   const [plan, setPlan] = useState<string | null>(null);
+  const [editBill, setEditBill] = useState<FinEvent[] | null>(null);
   const m = (n: number) => formatMoney(n, ctx);
   if (!card || !cp)
     return (
@@ -214,6 +217,8 @@ export function CardDetailScreen() {
   const bills = ahead.get(card.id) ?? [];
   const pending = bills.filter((b) => b.status !== "none" && b.status !== "skipped" && b.status !== "paid");
   const next = pending[0];
+  /** You typed this bill's amount: it stays as typed. */
+  const typed = (b: (typeof bills)[number]) => b.open.some((e) => ds.event_overrides.some((o) => o.action === "adjust" && o.source_type === "card" && o.source_id === card.id && o.occurrence_date === e.occurrence));
   const spends = txs.filter((t) => t.type === "card_spend");
   const months = lastMonths(today, 6).map((mo) => ({ month: mo, amount: Math.round(spends.filter((t) => t.date.startsWith(mo)).reduce((s, t) => s + t.amount, 0)) }));
   const period = month ?? monthKey(today);
@@ -254,14 +259,19 @@ export function CardDetailScreen() {
             {pending.length ? (
               <ul className="divide-y divide-line/70">
                 {pending.slice(0, 6).map((b) => (
-                  <li key={b.month} className="flex items-center gap-3 px-4 py-2.5">
+                  <li key={b.month} className="flex items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4">
                     <span className="min-w-0 flex-1">
                       <span className="block text-[14px] font-medium">Due {formatDate(b.due, "medium")}</span>
                       <span className={cn("block text-[12px]", b.status === "late" ? "text-danger" : "text-ink-3")}>
-                        {b.status === "late" ? "Late" : b.status === "partial" ? "Part paid" : b.estimated ? "Spends so far — can still grow" : "Bill"}
+                        {b.status === "late" ? "Late" : b.status === "partial" ? "Part paid" : typed(b) ? "Amount you typed" : b.estimated ? "Spends so far — can still grow" : "Bill"}
                       </span>
                     </span>
                     <Money value={b.amount} decimals className="shrink-0 text-[15px] font-semibold" />
+                    {b.open.length > 0 && (
+                      <Button size="sm" aria-label={`Edit the bill due ${formatDate(b.due, "medium")}`} onClick={() => setEditBill(b.open)}>
+                        Edit
+                      </Button>
+                    )}
                     <Button size="sm" variant={b === next ? "primary" : "secondary"} onClick={() => ui.openTx({ type: "card_payment", card_id: card.id, amount: Math.round(b.amount * 100) / 100 })}>
                       Pay
                     </Button>
@@ -320,6 +330,7 @@ export function CardDetailScreen() {
         />
       </div>
       {plan && <LoanPlanSheet loanId={plan} onClose={() => setPlan(null)} />}
+      {editBill && <EditBillSheet card={card} bills={editBill} onClose={() => setEditBill(null)} />}
     </>
   );
 }
