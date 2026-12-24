@@ -2,7 +2,8 @@
 
 /** Each card's bills ahead, and what its front shows: the next amount still to pay. */
 import { useMemo } from "react";
-import { formatDate, startOfMonth } from "@/lib/dates";
+import { formatDate, monthKey, startOfMonth } from "@/lib/dates";
+import { isPending, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
 import type { ISODate } from "@/lib/types";
 import { billInMonth, cardGrid, monthRange, type CellStatus } from "@/lib/v2/grids";
@@ -14,6 +15,8 @@ export interface BillAhead {
   status: CellStatus | "none";
   estimated: boolean;
   due: ISODate;
+  /** The month's bills still to pay (usually one), for editing. */
+  open: FinEvent[];
 }
 
 /** Each card's bill this month and the 11 after (the same figures as To Pay → Credit cards). */
@@ -26,12 +29,13 @@ export function useCardBillsAhead(): Map<string, BillAhead[]> {
     const out = new Map<string, BillAhead[]>();
     for (const card of ds.credit_cards) {
       const g = grid.groups.find((x) => x.ref?.id === card.id);
+      const bills = events.filter((e) => e.kind === "card_bill" && e.cardId === card.id && isPending(e));
       out.set(
         card.id,
         months.map((m) => {
           const cell = g?.total.cells[m];
           const amount = cell?.amount ?? 0;
-          return { month: m, amount, status: amount > 0.005 ? (cell?.status ?? "upcoming") : "none", estimated: !!cell?.estimated, due: billInMonth(card, m).due };
+          return { month: m, amount, status: amount > 0.005 ? (cell?.status ?? "upcoming") : "none", estimated: !!cell?.estimated, due: billInMonth(card, m).due, open: bills.filter((e) => monthKey(e.date) === m) };
         }),
       );
     }

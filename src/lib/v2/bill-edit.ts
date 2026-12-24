@@ -1,0 +1,78 @@
+// "Edit bill": type the bill's whole amount, as the bank shows it. This only decides what to save; the engine does
+// the sums from it as usual.
+
+import { statementDateOnOrAfter, type FinEvent } from "../engine/events";
+import { monthKey } from "../dates";
+import { round2 } from "../money";
+import type { CardStatement, CreditCard, Dataset, EventOverride, ISODate, Transaction } from "../types";
+import { billInMonth } from "./grids";
+
+export interface BillEditInfo {
+  /** The recorded bill, when there is one. */
+  statement: CardStatement | null;
+  /** An amount typed earlier for a bill that isn't out yet. */
+  override: EventOverride | null;
+  /** The bill's closing date. */
+  statementDate: ISODate;
+  /** The bill is out (recorded, or its bill date has passed): what's typed is saved as the recorded bill. */
+  out: boolean;
+  /** A higher amount can be put down as spends that weren't added here. */
+  canAddSpend: boolean;
+}
+
+export function billEditInfo(ds: Dataset, card: CreditCard, bill: FinEvent, today: ISODate): BillEditInfo {
+  const statement = ds.card_statements.find((s) => s.id === bill.statementId) ?? null;
+  const override =
+    ds.event_overrides.find((o) => o.source_type === "card" && o.source_id === card.id && o.occurrence_date === bill.occurrence && o.action === "adjust") ?? null;
+  const statementDate = statement?.statement_date ?? billInMonth(card, monthKey(bill.occurrence)).statement;
+  const out = !!statement || statementDate <= today;
+  // The bill still collecting spends: one added today lands on it. Later bills can't take one yet.
+  const collecting = !out && !override && statementDate === statementDateOnOrAfter(card, today);
+  return { statement, override, statementDate, out, canAddSpend: out || collecting };
+}
+
+export interface BillEditPlan {
+  /** New whole amount minus the current one. */
+  diff: number;
+  patchStatement?: { id: string; total_due: number };
+  addStatement?: Partial<CardStatement>;
+  addSpend?: Partial<Transaction>;
+  /** Fix this one bill's amount (it isn't out yet). */
+  setOverride?: Partial<EventOverride>;
+  removeOverrideId?: string;
+}
+
+/**
+ * What to save so the bill reads `amount`. With `asSpend`, a higher amount also adds the difference as a spend on the
+ * card, so what you owe goes up with the bill and the next bills stay as they are.
+ */
+export function planBillEdit(ds: Dataset, card: CreditCard, bill: FinEvent, amount: number, asSpend: boolean, today: ISODate): BillEditPlan {
+  const { statement, override, statementDate, out, canAddSpend } = billEditInfo(ds, card, bill, today);
+  // Paid by month end: the bill shown is the recorded one plus the month's newer spends, which stay on top of it.
+  const onTop = statement && !override ? round2(bill.amount - statement.total_due) : 0;
+  const total = round2(amount - onTop);
+  const diff = round2(statement ? total - statement.total_due : amount - bill.amount);
+  const plan: BillEditPlan = { diff };
+  if (asSpend && canAddSpend && diff > 0.005) {
+    const date = statementDate < today ? statementDate : today;
+    plan.addSpend = {
+      date: date < card.opening_date ? card.opening_date : date,
+      type: "card_spend",
+      amount: diff,
+      card_id: card.id,
+      account_id: null,
+      description: "Other spends on the bill",
+      is_partial: false,
+      reconciled: false,
+      tags: [],
+    };
+  }
+  if (out) {
+    if (statement) plan.patchStatement = { id: statement.id, total_due: total };
+    else plan.addStatement = { card_id: card.id, statement_date: statementDate, due_date: bill.occurrence, total_due: total, min_due: 0 };
+    if (override) plan.removeOverrideId = override.id;
+  } else if (!plan.addSpend) {
+    plan.setOverride = { source_type: "card", source_id: card.id, occurrence_date: bill.occurrence, action: "adjust", new_amount: amount, new_date: null };
+  }
+  return plan;
+}
