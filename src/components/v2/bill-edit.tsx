@@ -9,7 +9,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import type { CreditCard } from "@/lib/types";
 import { useUI } from "@/lib/ui";
-import { billEditInfo, planBillEdit } from "@/lib/v2/bill-edit";
+import { billEditInfo, openingForBill, planBillEdit, type CoveredBill } from "@/lib/v2/bill-edit";
 import { Button } from "../ui/button";
 import { AmountInput, Field, Select, Switch } from "../ui/form";
 import { Sheet } from "../ui/sheet";
@@ -143,6 +143,63 @@ function EditBill({ card, bill, bills, onPick, onClose }: { card: CreditCard; bi
             </Button>
           )}
         </div>
+        <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
+      </form>
+    </Sheet>
+  );
+}
+
+/** Type the total of a bill the app shows as covered by the card's credit: saving corrects what's owed on the card. */
+export function CoveredBillSheet({ card, due, shown, credit, covered, onClose }: { card: CreditCard; due: string; shown: number; credit: number; covered: CoveredBill; onClose: () => void }) {
+  const { ctx } = useFinance();
+  const { patch, remove } = useStore.getState();
+  const [amount, setAmount] = useState<number | null>(shown);
+  const [busy, setBusy] = useState(false);
+  const m = (n: number) => formatMoney(n, ctx, { decimals: true });
+  const save = async () => {
+    if (!amount || amount <= 0 || busy) return;
+    setBusy(true);
+    try {
+      if (covered.overrideId) await remove("event_overrides", covered.overrideId);
+      await patch("credit_cards", card.id, { opening_outstanding: openingForBill(card, covered, amount) });
+      toast.success(`Bill changed to ${m(amount)}`);
+      onClose();
+    } catch {
+      /* toast shown by the store */
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={`Edit bill · ${card.name}`}
+      description={`Due ${formatDate(due, "medium")}`}
+      size="sm"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" loading={busy} disabled={!amount || amount <= 0} onClick={save}>
+            Save bill
+          </Button>
+        </div>
+      }
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Field label="Whole bill amount" htmlFor="bill-amount" help="The total your bank shows for this bill.">
+          <AmountInput id="bill-amount" large autoFocus value={amount} onChange={setAmount} />
+        </Field>
+        <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">
+          {credit > 0.5 ? `The app has ${m(credit)} more paid on this card than you owed, and that covers this bill.` : "The app has this bill as already covered."} If your bank still asks for it, save its total here: what you owe on the card is
+          corrected to match. It doesn&apos;t count as spending.
+        </p>
         <button type="submit" className="hidden" aria-hidden tabIndex={-1} />
       </form>
     </Sheet>

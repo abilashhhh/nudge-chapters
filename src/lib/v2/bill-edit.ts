@@ -1,7 +1,7 @@
 // "Edit bill": type the bill's whole amount, as the bank shows it. This only decides what to save; the engine does
 // the sums from it as usual.
 
-import { statementDateOnOrAfter, type FinEvent } from "../engine/events";
+import { buildEvents, statementDateOnOrAfter, type FinEvent } from "../engine/events";
 import { monthKey } from "../dates";
 import { round2 } from "../money";
 import type { CardStatement, CreditCard, Dataset, EventOverride, ISODate, Transaction } from "../types";
@@ -75,4 +75,38 @@ export function planBillEdit(ds: Dataset, card: CreditCard, bill: FinEvent, amou
     plan.setOverride = { source_type: "card", source_id: card.id, occurrence_date: bill.occurrence, action: "adjust", new_amount: amount, new_date: null };
   }
   return plan;
+}
+
+export interface CoveredBill {
+  /** What the bill would come to before the correction: below zero when the card is in credit. */
+  base: number;
+  overrideId?: string;
+}
+
+/**
+ * The card's next bill when the app has none to show because the card is in credit (more paid than owed, so nothing
+ * is left to bill). Null when the credit isn't what's behind it, or an earlier bill has to be corrected first.
+ */
+export function coveredBill(ds: Dataset, card: CreditCard, due: ISODate, today: ISODate): CoveredBill | null {
+  const override = ds.event_overrides.find((o) => o.source_type === "card" && o.source_id === card.id && o.occurrence_date === due && o.action === "adjust");
+  // Ask the engine: owing this much more, what would this bill be? Only the next bill moves one for one with it.
+  const billIf = (extra: number) => {
+    const probe: Dataset = {
+      ...ds,
+      event_overrides: ds.event_overrides.filter((o) => o !== override),
+      credit_cards: ds.credit_cards.map((c) => (c.id === card.id ? { ...c, opening_outstanding: round2(c.opening_outstanding + extra) } : c)),
+    };
+    const from = due < today ? due : today;
+    return buildEvents(probe, { from, to: due, today }).find((e) => e.kind === "card_bill" && e.cardId === card.id && e.occurrence === due && !e.statementId)?.amount ?? 0;
+  };
+  if (billIf(0) > 0.5) return null;
+  const big = 10_000_000;
+  const one = billIf(big);
+  if (Math.abs(billIf(2 * big) - one - big) > 0.01) return null;
+  return { base: round2(one - big), overrideId: override?.id };
+}
+
+/** The card's starting balance that makes the covered bill come to `amount`. */
+export function openingForBill(card: CreditCard, covered: CoveredBill, amount: number): number {
+  return round2(card.opening_outstanding + amount - covered.base);
 }
