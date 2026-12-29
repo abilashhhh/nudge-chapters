@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { formatPct } from "@/lib/money";
 import { averageCost } from "@/lib/v2/average-cost";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { HoldingTile, useHoldingSeries } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
 import { HoldingTable } from "./holding-table";
@@ -54,7 +54,7 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
               </span>
               <span className={cn("flex min-w-0 items-baseline gap-x-2", oneLine ? "shrink-0 sm:shrink" : "h-6 flex-wrap overflow-hidden")}>
                 <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{i.value}</span>
-                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{i.note}</span>}
+                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{typeof i.note === "string" ? <MaskedText>{i.note}</MaskedText> : i.note}</span>}
               </span>
             </>
           );
@@ -205,7 +205,7 @@ function HoldingRow({ p, note, showType }: { p: InvestmentPosition; note?: strin
         <EntityIcon kind={fund ? "fund" : "stock"} name={i.name} />
         <span className="min-w-0">
           <span className="line-clamp-2 text-[14px] font-medium leading-snug lg:line-clamp-1">{i.name}</span>
-          {facts && <span className="num block text-[12px] text-ink-3 lg:truncate">{facts}</span>}
+          {facts && <span className="num block text-[12px] text-ink-3 lg:truncate"><MaskedText>{facts}</MaskedText></span>}
           {prices && <span className="num block text-[12px] text-ink-3 lg:hidden">{prices}</span>}
         </span>
       </span>

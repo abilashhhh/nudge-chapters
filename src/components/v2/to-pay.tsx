@@ -18,7 +18,7 @@ import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
 import { billGrid, cardGrid, chitSipGrid, loanGrid, sumCells, type GridGroup, type GridRow } from "@/lib/v2/grids";
 import { cardForMonth, dueFigures, duePayments, leftInMonth } from "@/lib/v2/due-month";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { EmptyState, Tabs } from "../ui/misc";
 import { SummaryStrip } from "./holding-list";
@@ -373,7 +373,7 @@ function Loans({ m: picked }: { m: string }) {
               key: "left",
               header: "Still to pay",
               align: "right",
-              cell: (r) => <span className="font-semibold">{m(r.kind === "loan" ? r.l.state.outstanding : r.b.p?.outstanding ?? 0)}</span>,
+              cell: (r) => <span className="font-semibold"><MaskedText>{m(r.kind === "loan" ? r.l.state.outstanding : r.b.p?.outstanding ?? 0)}</MaskedText></span>,
             },
           ]}
           details={(r) =>

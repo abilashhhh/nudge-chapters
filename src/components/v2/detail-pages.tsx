@@ -17,7 +17,7 @@ import type { Transaction } from "@/lib/types";
 import { useUI } from "@/lib/ui";
 import { coveredBill } from "@/lib/v2/bill-edit";
 import { holdingColors } from "@/lib/v2/card-skins";
-import { Money } from "../money";
+import { Money, useHidden } from "../money";
 import { Breadcrumbs } from "../ui/breadcrumbs";
 import { Button } from "../ui/button";
 import { EmptyState, Segmented } from "../ui/misc";
@@ -478,7 +478,7 @@ export function useHoldingSeries(id: string): { pts: [string, number][]; kind: "
 }
 
 /** "Bought at → now" on one track, for holdings with no price history yet. */
-function CostTrack({ cost, now, fmt }: { cost: number; now: number; fmt: (n: number) => string }) {
+function CostTrack({ cost, now, fmt }: { cost: number; now: number; fmt: (n: number) => ReactNode }) {
   const lo = Math.min(cost, now);
   const hi = Math.max(cost, now);
   const pad = (hi - lo) * 0.25 || Math.max(1, hi * 0.05);
@@ -537,6 +537,7 @@ export function ColourTile({ colors: [a, b], name, sub, pill, middle, left, righ
 /** A chit as a coloured card: how many installments are paid, what's gone in and the dividend so far. */
 export function ChitTile({ cp, onClick, index }: { cp: ChitPosition; onClick?: () => void; index?: number }) {
   const { ctx } = useFinance();
+  const hidden = useHidden();
   const { chit: c, summary: s } = cp;
   const paid = s.actualPaid + (s.unrecordedEstimate || 0);
   return (
@@ -551,14 +552,14 @@ export function ChitTile({ cp, onClick, index }: { cp: ChitPosition; onClick?: (
             <span className="block h-full rounded-full bg-[#86efac]" style={{ width: `${Math.min(100, (s.paidCount / Math.max(1, c.installments)) * 100)}%` }} />
           </span>
           <span className="mt-1.5 flex justify-between gap-2 text-[11.5px] opacity-80">
-            <span className="num">{formatMoney(c.chit_value, ctx)} chit</span>
+            <span className="num"><Money value={c.chit_value} /> chit</span>
             <span>Ends {formatDate(cp.endDate, "medium")}</span>
           </span>
         </>
       }
-      left={["Paid so far", formatMoney(paid, ctx)]}
-      right={["Dividend", formatMoney(s.auctionSavings, ctx)]}
-      ariaLabel={`${c.name}: ${s.paidCount} of ${c.installments} paid, ${formatMoney(paid, ctx)}`}
+      left={["Paid so far", <Money key="v" value={paid} />]}
+      right={["Dividend", <Money key="d" value={s.auctionSavings} />]}
+      ariaLabel={`${c.name}: ${s.paidCount} of ${c.installments} paid${hidden ? "" : `, ${formatMoney(paid, ctx)}`}`}
       onClick={onClick}
       index={index}
     />
@@ -566,7 +567,7 @@ export function ChitTile({ cp, onClick, index }: { cp: ChitPosition; onClick?: (
 }
 
 /** What went into an EPF or PPF account and what was taken out. */
-function ProvidentLine({ putIn, takenOut, fmt }: { putIn: number; takenOut: number; fmt: (n: number) => string }) {
+function ProvidentLine({ putIn, takenOut, fmt }: { putIn: number; takenOut: number; fmt: (n: number) => ReactNode }) {
   return (
     <span className="num mt-1.5 flex flex-wrap justify-between gap-x-3 text-[12px] opacity-85">
       <span>{fmt(putIn)} put in</span>
@@ -577,12 +578,13 @@ function ProvidentLine({ putIn, takenOut, fmt }: { putIn: number; takenOut: numb
 
 export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: () => void; index?: number }) {
   const { ds, positions, ctx, today } = useFinance();
+  const hidden = useHidden();
   const series = useHoldingSeries(id);
   const gid = useId().replace(/:/g, "");
   const p = positions.investments.get(id);
   if (!p) return null;
   const i = p.investment;
-  const c = { ...ctx, currency: i.currency };
+  const amount = (n: number, sign?: boolean) => <Money value={n} currency={i.currency} sign={sign} />;
   const up = p.gain >= 0;
   const pts = series.pts.map(([, v]) => v);
   const lo = Math.min(...pts);
@@ -626,23 +628,23 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
                 {series.kind === "price" ? "1Y" : "Since first"} {chUp ? "+" : ""}{formatPct(change)}
               </span>
             )}
-            {pf && <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={(n) => formatMoney(n, c)} />}
+            {pf && <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={amount} />}
           </>
         ) : pf ? (
-          <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={(n) => formatMoney(n, c)} />
+          <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={amount} />
         ) : cost != null && p.price != null ? (
-          <CostTrack cost={cost} now={p.price} fmt={(n) => formatMoney(n, c, { decimals: n < 100 })} />
+          <CostTrack cost={cost} now={p.price} fmt={(n) => <Money value={n} currency={i.currency} decimals={n < 100} />} />
         ) : (
           // Nothing to draw: say what went in instead of leaving a gap.
           <span className="num flex flex-wrap justify-between gap-x-3 text-[12px] opacity-85">
-            <span>{formatMoney(p.invested, c)} put in</span>
-            {monthly > 0 && <span>{formatMoney(monthly, c)} a month</span>}
+            <span>{amount(p.invested)} put in</span>
+            {monthly > 0 && <span>{amount(monthly)} a month</span>}
           </span>
         )
       }
-      left={[pf ? "Balance" : "Value", formatMoney(p.value, c)]}
-      right={pf ? [pf.interest >= 0 ? "Interest" : "Below put in", formatMoney(pf.interest, c)] : [up ? "Profit" : "Loss", formatMoney(p.gain, c, { sign: true })]}
-      ariaLabel={`${i.name}: ${formatMoney(p.value, c)}`}
+      left={[pf ? "Balance" : "Value", amount(p.value)]}
+      right={pf ? [pf.interest >= 0 ? "Interest" : "Below put in", amount(pf.interest)] : [up ? "Profit" : "Loss", amount(p.gain, true)]}
+      ariaLabel={`${i.name}: ${hidden ? "amount hidden" : formatMoney(p.value, { ...ctx, currency: i.currency })}`}
       onClick={onClick}
       index={index}
     />

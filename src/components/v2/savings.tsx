@@ -10,7 +10,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMoney, formatPct, toBase, type MoneyContext } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { NumberInput } from "../ui/form";
 import { EmptyState } from "../ui/misc";
@@ -250,8 +250,8 @@ function Chits() {
           { key: "n", header: "Chit", cell: (cp) => <Cell2 icon={<EntityIcon kind="chit" name={cp.chit.name} />} main={cp.chit.name} sub={`${cp.summary.paidCount} of ${cp.chit.installments} paid`} /> },
           { key: "mo", header: "Monthly", align: "right", wide: true, tableOnly: true, total: (l) => m(l.reduce((s, cp) => s + cp.chit.monthly_contribution, 0)), cell: (cp) => m(cp.chit.monthly_contribution) },
           { key: "e", header: "Ends", align: "right", wide: true, tableOnly: true, cell: (cp) => formatDate(cp.endDate, "medium") },
-          { key: "d", header: "Dividend", align: "right", wide: true, total: (l) => <span className="text-ok">{m(l.reduce((s, cp) => s + cp.summary.auctionSavings, 0))}</span>, cell: (cp) => <span className="text-ok">{m(cp.summary.auctionSavings)}</span> },
-          { key: "p", header: "Paid so far", align: "right", total: (l) => m(l.reduce((s, cp) => s + cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0), 0)), cell: (cp) => <span className="font-semibold">{m(cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0))}</span> },
+          { key: "d", header: "Dividend", align: "right", wide: true, total: (l) => <span className="text-ok"><MaskedText>{m(l.reduce((s, cp) => s + cp.summary.auctionSavings, 0))}</MaskedText></span>, cell: (cp) => <span className="text-ok"><MaskedText>{m(cp.summary.auctionSavings)}</MaskedText></span> },
+          { key: "p", header: "Paid so far", align: "right", total: (l) => m(l.reduce((s, cp) => s + cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0), 0)), cell: (cp) => <span className="font-semibold"><MaskedText>{m(cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0))}</MaskedText></span> },
         ]}
         details={(cp) => {
           const c = cp.chit;
@@ -262,9 +262,9 @@ function Chits() {
               items={[
                 ["Chit value", m(c.chit_value)],
                 ["Monthly", m(c.monthly_contribution)],
-                ["Dividend earned", <span key="d" className="text-ok">{m(s.auctionSavings)}</span>],
+                ["Dividend earned", <span key="d" className="text-ok"><MaskedText>{m(s.auctionSavings)}</MaskedText></span>],
                 ["Amount received?", received ? `✓ ${c.payout_date ? formatDate(c.payout_date, "short") : "Yes"}` : "Not yet"],
-                ["Expected amount", received ? m(s.payoutReceived ?? c.payout_amount ?? 0) : <span className="projected">{m(s.payoutExpected)}</span>],
+                ["Expected amount", received ? m(s.payoutReceived ?? c.payout_amount ?? 0) : <span className="projected"><MaskedText>{m(s.payoutExpected)}</MaskedText></span>],
                 ["Ends", formatDate(cp.endDate)],
               ]}
               actions={
@@ -378,7 +378,7 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
                       [p.gain < 0 ? "Below put in" : "Interest", m(p.gain)],
                       ...(pf(p).pension > 0 ? [["Pension part", m(pf(p).pension)]] : []),
                     ]
-                  : [[p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)}${p.invested > 0 ? ` (${formatPct(p.gainPct)})` : ""}`}</span>]]) as [string, ReactNode][]),
+                  : [[p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}><MaskedText>{`${m(p.gain)}${p.invested > 0 ? ` (${formatPct(p.gainPct)})` : ""}`}</MaskedText></span>]]) as [string, ReactNode][]),
                 ["Last updated", i.value_as_of ? formatDate(i.value_as_of, "short") : "–"],
                 ...(retirement(i.type) ? ([["Goes in each month", monthly > 0 ? m(monthly) : "–"]] as [string, string][]) : []),
                 ...(i.institution ? ([["Where", i.institution]] as [string, string][]) : []),
