@@ -455,7 +455,7 @@ export function AccountDetailScreen() {
 // ---------------------------------------------------------------------------
 
 /** Price points to chart for a holding: a year of market prices when available, else the values you recorded. */
-function useHoldingSeries(id: string): { pts: [string, number][]; kind: "price" | "value" } {
+export function useHoldingSeries(id: string): { pts: [string, number][]; kind: "price" | "value" } {
   const { ds } = useFinance();
   const hist = useHoldingHistory(id);
   if (hist.length >= 2) return { pts: hist, kind: "price" };
