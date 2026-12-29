@@ -9,7 +9,7 @@ import { formatDate, relativeDays } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
 import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, oneLot, freshGmp, pointers, stageOf, USUAL_CHARGES, type IpoQuery, type LiveIpo, type Stage } from "@/lib/ipo";
 import { liveIposAvailable, refreshIpos, useIpoFeed } from "@/lib/ipo-feed";
-import { assess, type CompanyFacts, type Verdict } from "@/lib/ipo-company";
+import { assess, quickView, type CompanyFacts, type Verdict } from "@/lib/ipo-company";
 import { formatMoney, formatPct } from "@/lib/money";
 import { enableAlarmPush, pushSupported } from "@/lib/push";
 import { useStore } from "@/lib/store";
@@ -284,11 +284,20 @@ function Name({ ipo, app }: Row) {
   const { ctx, today } = useFinance();
   const stage = stageOf(ipo, today);
   const min = minInvestment(ipo);
+  const closed = stage === "closed";
+  const view = quickView(ipo, assess(ipo, ipo.company ?? null, closed), closed);
+  const { cls, icon: Icon } = TONE[view?.tone ?? "none"];
   const bits = [whenLine(ipo, stage, today), stage !== "closed" && min != null && formatMoney(min, ctx), stage === "open" && ipo.subscription != null && `${xTimes(ipo.subscription)} subscribed`, ipo.type === "sme" && "SME"].filter(Boolean);
   return (
     <span className="block min-w-0 flex-1">
       <span className="block text-[15px] font-semibold leading-snug">{ipo.name}</span>
       <span className="num mt-0.5 block text-[12.5px] text-ink-3">{bits.join(" · ")}</span>
+      {view && (view.tone !== "none" || stage === "open") && (
+        <span className="num mt-0.5 flex items-start gap-1 text-[12.5px] text-ink-3">
+          <Icon className={cn("mt-0.5 h-3.5 w-3.5 shrink-0", cls)} aria-hidden />
+          <span><span className={cn("font-semibold", cls)}>{view.label}</span>{view.why && `: ${view.why}`}</span>
+        </span>
+      )}
       {app && <span className="mt-1.5 block"><MineTag app={app} /></span>}
     </span>
   );
@@ -363,6 +372,8 @@ function DetailBody({ ipo, app, onAdd, onEdit }: { ipo: LiveIpo; app: IpoApplica
   const p = pointers(ipo, today);
   const c = ipo.company ?? null;
   const a = assess(ipo, c, stage === "closed");
+  const quick = quickView(ipo, a, stage === "closed");
+  const QuickIcon = TONE[quick?.tone ?? "none"].icon;
   const d = (x: string | null) => (x ? formatDate(x, "medium") : null);
   const min = minInvestment(ipo);
   const real = ipo.listingPrice != null ? oneLot(ipo, null) : null;
@@ -387,13 +398,19 @@ function DetailBody({ ipo, app, onAdd, onEdit }: { ipo: LiveIpo; app: IpoApplica
           <p className="num mt-1 text-[13px] text-ink-2">Issued at {formatMoney(ipo.priceMax!, ctx, { decimals: true })}, listed at {formatMoney(ipo.listingPrice!, ctx, { decimals: true })}</p>
         </Box>
       ) : ipo.status !== "listed" && <WhatIf ipo={ipo} app={app} />}
-      <Box title="Quick look">
+      <Box title="Quick view">
+        {quick && (
+          <p className={cn("-mt-1 mb-3 flex items-start gap-1.5 text-[15px] font-semibold", TONE[quick.tone].cls)}>
+            <QuickIcon className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden />
+            <span>{quick.label}{quick.why && <span className="font-normal text-ink-2">: {quick.why}</span>}</span>
+          </p>
+        )}
         <dl className="flex flex-col gap-2.5">
-          <VerdictLine title="Business" v={a.business} />
+          <VerdictLine title="Long term" v={a.business} />
           <VerdictLine title="Price" v={a.valuation} />
-          <VerdictLine title="Demand" v={a.listing} />
+          <VerdictLine title="Listing day" v={a.listing} />
         </dl>
-        <p className="mt-3 text-[12px] text-ink-3">Fixed rules on published figures. Not advice, and it can be wrong.</p>
+        <p className="mt-3 text-[12px] text-ink-3">The same rules for every IPO, without GMP. Not personal advice: read the prospectus and decide for yourself.</p>
       </Box>
       <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
         {c && (

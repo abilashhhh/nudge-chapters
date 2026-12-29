@@ -5,7 +5,7 @@ import { readCompany } from "../../supabase/functions/ipo-feed/company";
 import { gmpFor, ipoAlerts } from "../../supabase/functions/ipo-feed/alerts";
 import { needCompany } from "../../supabase/functions/ipo-feed/core";
 import { readGmp } from "../../supabase/functions/ipo-feed/gmp";
-import { assess } from "./ipo-company";
+import { assess, quickView } from "./ipo-company";
 import type { IpoApplication } from "./types";
 
 // The sample answers in Upstox's own documentation (get-ipos and get-ipo-details, read 29 Dec 2026).
@@ -158,6 +158,21 @@ describe("company figures and assessment", () => {
     const hot = assess(live({ subscription: 200 }), null, true);
     expect(hot.business.label).toBe("Needs more research");
     expect(hot.listing.label).toMatch(/gamble/);
+  });
+  it("gives one quick view while you can apply, never from the premium", () => {
+    const c = readCompany(answers());
+    const view = (p: Partial<LiveIpo>, f = c, closed = false) => { const i = live({ type: "mainboard", ...p }); return quickView(i, assess(i, f, closed), closed)?.label ?? null; };
+    expect(view({})).toBe("Worth a closer look");
+    expect(view({ type: "sme" })).toBe("Mixed");
+    expect(view({}, readCompany(answers(h(-5, 3))))).toBe("High risk");
+    expect(view({ gmp: 500, subscription: 200 }, null)).toBe("Not enough data");
+    expect(view({}, c, true)).toBeNull();
+  });
+  it("a bad last year or a single year keeps it from looking strong", () => {
+    const fell = assess(live(), readCompany(answers(h(15, 20, 8, 6)))!, false);
+    expect(fell.checks.some((x) => x.text === "Profit fell 25% from Mar 2025 to Mar 2026.")).toBe(true);
+    const one = readCompany(answers())!;
+    expect(assess(live(), { ...one, revenue: one.revenue.slice(0, 1) }, false).business.label).toBe("Mixed figures");
   });
   it("a loss-making company is high risk, and lenders skip debt checks", () => {
     expect(assess(live(), readCompany(answers(h(-5, 3)))!, false).business.label).toBe("High risk");
