@@ -2,7 +2,7 @@
 
 import { cn } from "@/lib/cn";
 import { useFinance } from "@/lib/finance";
-import { formatCompact, formatMoney } from "@/lib/money";
+import { currencySymbol, formatCompact, formatMoney } from "@/lib/money";
 
 /**
  * Formats an amount in the user's currency. Projected values get the violet
@@ -50,6 +50,27 @@ export function Money({
 /** True while "Hide amounts" is on. For amounts read aloud, or drawn by something other than <Money>. */
 export function useHidden(): boolean {
   return !!useFinance().ds.profile.preferences?.maskValues;
+}
+
+/** Text with amounts written into it ("SIP ₹2,000"): only the amounts blur while "Hide amounts" is on. */
+export function MaskedText({ children }: { children: string }) {
+  const hidden = useHidden();
+  const { ctx } = useFinance();
+  if (!hidden) return <>{children}</>;
+  const symbols = [...new Set([currencySymbol(ctx), "₹", "$", "€", "£"])].map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  return (
+    <>
+      {children.split(new RegExp(`((?:${symbols})\\s?\\d[\\d,.]*(?:Cr|[LKMB])?)`)).map((part, i) =>
+        i % 2 ? (
+          <span key={i} className="masked" aria-label="Hidden amount">
+            {part}
+          </span>
+        ) : (
+          part
+        ),
+      )}
+    </>
+  );
 }
 
 export function useMoneyFormat() {

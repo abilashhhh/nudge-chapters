@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { cn } from "@/lib/cn";
 import { formatDate, formatMonthLong } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
-import { formatMoney, toBase } from "@/lib/money";
+import { toBase } from "@/lib/money";
 import type { Transaction, TxType } from "@/lib/types";
 import { useUI } from "@/lib/ui";
 import { Money } from "../money";
@@ -112,7 +112,7 @@ export function MoneyInOut({ month }: { month: string }) {
           {cats.slice(0, 6).map(([c, v]) => (
             <span key={c} className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-surface-3/70 px-2.5 py-1 text-[12.5px]">
               <span className="text-ink-2">{c}</span>
-              <span className="num font-semibold">{formatMoney(v, ctx)}</span>
+              <Money value={v} className="font-semibold" />
             </span>
           ))}
         </div>
@@ -134,7 +134,7 @@ export function MoneyInOut({ month }: { month: string }) {
                 </span>
                 <span className={cn("num shrink-0 text-[14px] font-semibold", side === "earned" && "text-ok")}>
                   {side === "earned" ? "+" : "−"}
-                  {formatMoney(data.amt(t), ctx, { decimals: true })}
+                  <Money value={data.amt(t)} decimals />
                 </span>
               </button>
             </li>

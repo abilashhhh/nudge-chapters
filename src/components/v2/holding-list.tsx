@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { formatPct } from "@/lib/money";
 import { averageCost } from "@/lib/v2/average-cost";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { HoldingTile, useHoldingSeries } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
 import { HoldingTable } from "./holding-table";
@@ -205,7 +205,7 @@ function HoldingRow({ p, note, showType }: { p: InvestmentPosition; note?: strin
         <EntityIcon kind={fund ? "fund" : "stock"} name={i.name} />
         <span className="min-w-0">
           <span className="line-clamp-2 text-[14px] font-medium leading-snug lg:line-clamp-1">{i.name}</span>
-          {facts && <span className="num block text-[12px] text-ink-3 lg:truncate">{facts}</span>}
+          {facts && <span className="num block text-[12px] text-ink-3 lg:truncate"><MaskedText>{facts}</MaskedText></span>}
           {prices && <span className="num block text-[12px] text-ink-3 lg:hidden">{prices}</span>}
         </span>
       </span>

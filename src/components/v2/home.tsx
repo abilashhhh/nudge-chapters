@@ -11,12 +11,11 @@ import { computePositions } from "@/lib/engine/ledger";
 import { project } from "@/lib/engine/projection";
 import { oneThing } from "@/lib/engine/life";
 import { useFinance, useMonthMetrics } from "@/lib/finance";
-import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { hrefForV2 } from "@/lib/v2/routes";
 import { useExplain } from "../explain";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { useSelectedMonth } from "../ui/month-picker";
 import { DueMonths } from "./due-months";
 import { SummaryStrip } from "./holding-list";
@@ -36,7 +35,7 @@ const LINE_WORDS: Record<string, string> = {
 
 export function V2Home() {
   const f = useFinance();
-  const { ds, today, positions: nowPositions, nudges, ctx, assumptions } = f;
+  const { ds, today, positions: nowPositions, nudges, assumptions } = f;
   const month = useMonthMetrics();
   const sel = useSelectedMonth(today);
   const explain = useExplain((s) => s.show);
@@ -146,7 +145,7 @@ export function V2Home() {
             note:
               change != null && Math.abs(change) >= 1 ? (
                 <span className={change >= 0 ? "text-ok" : "text-danger"}>
-                  {change >= 0 ? "▲" : "▼"} {formatMoney(Math.abs(change), ctx)} vs last month
+                  {change >= 0 ? "▲" : "▼"} <Money value={Math.abs(change)} /> vs last month
                 </span>
               ) : undefined,
           },
@@ -172,8 +171,8 @@ export function V2Home() {
           <Lightbulb className="mt-0.5 h-5 w-5 shrink-0 text-warn" aria-hidden />
           <div className="min-w-0 flex-1">
             <p className="text-[12px] font-medium uppercase tracking-wide text-ink-3">Tip</p>
-            <p className="text-[14.5px] font-semibold">{plain(tip.title)}</p>
-            <p className="text-[13.5px] text-ink-2">{plain(tip.reason)}</p>
+            <p className="text-[14.5px] font-semibold"><MaskedText>{plain(tip.title) ?? ""}</MaskedText></p>
+            <p className="text-[13.5px] text-ink-2"><MaskedText>{plain(tip.reason) ?? ""}</MaskedText></p>
             {tip.cta && (
               <button
                 type="button"
@@ -186,7 +185,7 @@ export function V2Home() {
                   } else if (tip.cta?.href) router.push(hrefForV2(tip.cta.href));
                 }}
               >
-                {plain(tip.cta.label)}
+                <MaskedText>{plain(tip.cta.label) ?? ""}</MaskedText>
               </button>
             )}
           </div>

@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { MaskedText } from "../money";
 import { useView, ViewSwitch, type ViewChoice } from "./view-choice";
 
 export type Look = "list" | "tiles" | "table";
@@ -105,16 +106,16 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
                 {rowAction && <div className="absolute right-9 top-2.5">{rowAction(r)}</div>}
                 <button type="button" className={cn("block w-full p-4 text-left", rowAction && "pr-20")} aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
                   <span className="flex items-start justify-between gap-2">
-                    <span className="min-w-0 text-[14px]">{title.cell(r)}</span>
+                    <span className="min-w-0 text-[14px]">{blur(title.cell(r))}</span>
                     {details && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
                   </span>
-                  {main && <span className="num mt-2 block text-[20px] font-semibold leading-tight">{main.cell(r)}</span>}
+                  {main && <span className="num mt-2 block text-[20px] font-semibold leading-tight">{blur(main.cell(r))}</span>}
                   {extra.length > 0 && (
                     <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
                       {extra.map((c) => (
                         <span key={c.key} className="min-w-0">
                           <span className="block text-ink-3">{c.header}</span>
-                          <span className="num block truncate text-ink">{c.cell(r)}</span>
+                          <span className="num block truncate text-ink">{blur(c.cell(r))}</span>
                         </span>
                       ))}
                     </span>
@@ -145,18 +146,18 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
               <li key={k} className={cn(isOpen && "bg-surface-2", rowClassName?.(r))}>
                 <div className="flex items-center">
                   <button type="button" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left hover:bg-surface-2 sm:flex-nowrap sm:px-4" aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
-                    <span className="min-w-0 flex-1">{title.cell(r)}</span>
+                    <span className="min-w-0 flex-1">{blur(title.cell(r))}</span>
                     {extra.length > 0 && (
                       <span className="order-last flex basis-full flex-wrap gap-x-5 gap-y-1 sm:order-none sm:shrink-0 sm:basis-auto">
                         {extra.map((c) => (
                           <span key={c.key} className={cn("sm:block sm:text-right", c.wide ? "hidden" : "flex items-baseline gap-1.5")}>
                             <span className="text-[11.5px] text-ink-3 sm:block">{c.header}</span>
-                            <span className="num text-[13px] sm:block">{c.cell(r)}</span>
+                            <span className="num text-[13px] sm:block">{blur(c.cell(r))}</span>
                           </span>
                         ))}
                       </span>
                     )}
-                    {main && <span className="num shrink-0 text-right text-[14px] sm:min-w-24">{main.cell(r)}</span>}
+                    {main && <span className="num shrink-0 text-right text-[14px] sm:min-w-24">{blur(main.cell(r))}</span>}
                     {details && <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
                   </button>
                   {rowAction && <div className="shrink-0 pr-2">{rowAction(r)}</div>}
@@ -207,10 +208,10 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
                     <td key={c.key} className={cn("px-3 py-3", c.align === "right" && "text-right", hide(c), i === 0 && "min-w-0", c.className)}>
                       {i === 0 && tap ? (
                         <button type="button" className="text-left" aria-expanded={details ? isOpen : undefined} onClick={(e) => (e.stopPropagation(), tap(r, k))}>
-                          {c.cell(r)}
+                          {blur(c.cell(r))}
                         </button>
                       ) : (
-                        c.cell(r)
+                        blur(c.cell(r))
                       )}
                     </td>
                   ))}
@@ -255,6 +256,9 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
   );
 }
 
+/** Plain text amounts follow "Hide amounts" too. */
+const blur = (v: ReactNode) => (typeof v === "string" ? <MaskedText>{v}</MaskedText> : v);
+
 /** Label → value pairs and action buttons for an opened row. */
 export function Details({ items, actions, children }: { items?: [ReactNode, ReactNode][]; actions?: ReactNode; children?: ReactNode }) {
   return (
@@ -264,7 +268,7 @@ export function Details({ items, actions, children }: { items?: [ReactNode, Reac
           {items.map(([k, v], i) => (
             <div key={i} className="min-w-0">
               <dt className="text-[11.5px] text-ink-3">{k}</dt>
-              <dd className="num truncate text-[13.5px] font-medium text-ink">{v}</dd>
+              <dd className="num truncate text-[13.5px] font-medium text-ink">{blur(v)}</dd>
             </div>
           ))}
         </dl>

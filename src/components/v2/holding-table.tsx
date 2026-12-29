@@ -7,7 +7,7 @@ import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { useFinance } from "@/lib/finance";
 import { formatMoney, formatPct, type MoneyContext } from "@/lib/money";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { Cell2, DataTable, Details, type Column } from "./data-table";
 import { EntityIcon } from "./entity-icon";
@@ -30,7 +30,7 @@ export function HoldingTable({ list, label }: { list: InvestmentPosition[]; labe
           <Details
             items={[
               ["Money put in", m(p.invested)],
-              [p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)} (${formatPct(p.gainPct)})`}</span>],
+              [p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}><MaskedText>{`${m(p.gain)} (${formatPct(p.gainPct)})`}</MaskedText></span>],
               ...(i.type === "mutual_fund" ? ([["Monthly SIP", i.sip_active && i.sip_amount > 0 ? `${m(i.sip_amount)} · every ${i.sip_day ?? "month"}` : "–"]] as [string, string][]) : []),
               ["Yearly return", p.xirr != null ? formatPct(p.xirr) : "Not enough history"],
               ...priceDetails(p, m),
@@ -62,7 +62,7 @@ const unitsText = (u: number) => `${u.toLocaleString("en-IN", { maximumFractionD
 
 /** Fund and stock tables: bought at, price now, invested, value today, profit or loss. */
 function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosition>[] {
-  const price = (n: number | null, cur: string) => (n != null ? formatMoney(n, { ...ctx, currency: cur }, { decimals: true }) : "–");
+  const price = (n: number | null, cur: string) => (n != null ? <Money value={n} currency={cur} decimals /> : "–");
   return [
     {
       key: "n",
@@ -84,7 +84,7 @@ function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosit
                     · {price(boughtAt(p), i.currency)} → {price(p.price, i.currency)}
                   </span>
                 )}
-                {sip && <span className="block">{sip}</span>}
+                {sip && <span className="block"><MaskedText>{sip}</MaskedText></span>}
               </>
             }
           />
