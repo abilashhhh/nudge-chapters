@@ -100,6 +100,19 @@ self.addEventListener("push", (event) => {
   } catch {
     d = { title: event.data ? event.data.text() : "Nudge Chapters" };
   }
+  // A plain note (such as an IPO date) isn't an alarm: it doesn't ring on or need turning off.
+  if (d.kind === "note") {
+    event.waitUntil(
+      self.registration.showNotification(d.title || "Nudge Chapters", {
+        body: d.body || "",
+        tag: d.tag || "note",
+        icon: `${BASE}icon-192.png`,
+        badge: `${BASE}icon-192.png`,
+        data: { url: new URL(d.url || "./", self.registration.scope).href },
+      }),
+    );
+    return;
+  }
   event.waitUntil(
     self.registration.showNotification(d.title || "Nudge Chapters", {
       body: d.body ? `${d.body} · tap to turn off` : "Tap to turn off",

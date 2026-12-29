@@ -1,22 +1,24 @@
 "use client";
 
 /** Markets → IPOs: the live list (open, upcoming, recently closed) with the ones you applied for marked apart. */
-import { BadgeCheck, CalendarClock, CircleCheck, CircleHelp, CircleX, ExternalLink, Lock, Plus, RefreshCw, Rocket, Search, TriangleAlert } from "lucide-react";
+import { BadgeCheck, BellRing, CalendarClock, CircleCheck, CircleHelp, CircleX, ChevronDown, ExternalLink, Lock, Plus, RefreshCw, Rocket, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { formatDate, relativeDays } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
-import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, pointers, stageOf, type IpoQuery, type LiveIpo, type Stage } from "@/lib/ipo";
+import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, oneLot, pointers, setPremium, stageOf, USUAL_CHARGES, type IpoQuery, type LiveIpo, type Stage } from "@/lib/ipo";
 import { liveIposAvailable, refreshIpos, useIpoFeed } from "@/lib/ipo-feed";
+import { assess, type CompanyFacts, type Verdict } from "@/lib/ipo-company";
 import { formatMoney, formatPct } from "@/lib/money";
+import { enableAlarmPush, pushSupported } from "@/lib/push";
 import { useStore } from "@/lib/store";
 import { IPO_STATUS_LABEL, ipoApplied } from "@/lib/trading";
 import type { IpoApplication } from "@/lib/types";
 import { Button } from "../ui/button";
-import { AmountInput, Field, NumberInput, Select } from "../ui/form";
+import { AmountInput, Field, NumberInput, Select, Switch } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
-import { EntityIcon } from "./entity-icon";
 
 type View = Stage | "mine";
 const STAGE_WORD: Record<Stage, string> = { open: "Open", upcoming: "Upcoming", closed: "Closed" };
@@ -70,6 +72,8 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
   const [picked, setView] = useState<View | null>(null);
   const [q, setQ] = useState<Omit<IpoQuery, "stage">>({ text: "", type: "all", mine: "all", sort: "date" });
   const [openId, setOpenId] = useState<string | null>(null);
+  const [filtering, setFiltering] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   useEffect(() => {
     void refreshIpos();
     const again = () => document.visibilityState === "visible" && void refreshIpos();
@@ -89,7 +93,7 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
       <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="radiogroup" aria-label="Which IPOs">
         {(["open", "upcoming", "closed", "mine"] as const).map((v) => (
           <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={chip(view === v)}>
-            {v === "mine" ? "My applications" : v === "closed" ? "Recently closed" : STAGE_WORD[v]}
+            {v === "mine" ? "Mine" : STAGE_WORD[v]}
             <span className="num ml-1.5 opacity-70">{v === "mine" ? apps.length : list.length ? count(v) : ""}</span>
           </button>
         ))}
@@ -101,13 +105,16 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
         <NoList busy={busy} configured={feed?.configured} failed={failed ?? feed?.error ?? null} onAdd={() => onAdd()} />
       ) : (
         <>
-          <div className="flex flex-col gap-1.5">
-           <div className="flex flex-col gap-2 lg:flex-row">
-            <div className="relative lg:flex-1">
+          <div className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
-              <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search a company, open or closed" aria-label="Search IPOs" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
+              <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search IPOs" aria-label="Search IPOs, open or closed" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
             </div>
-            <div className="grid grid-cols-3 gap-2 lg:w-[30rem]">
+            <Button variant="secondary" className="h-11 w-11 px-0" aria-label={filtering ? "Hide filters" : "Filter and sort"} aria-expanded={filtering} onClick={() => setFiltering(!filtering)} icon={<SlidersHorizontal className="h-4 w-4" />} />
+            {liveIposAvailable() && <Button variant="secondary" className="h-11 w-11 px-0" aria-label="IPO alerts" onClick={() => setAlertsOpen(true)} icon={<BellRing className="h-4 w-4" />} />}
+          </div>
+          {(filtering || q.type !== "all" || q.mine !== "all" || q.sort !== "date") && (
+            <div className="grid grid-cols-3 gap-2">
               <Select className="max-sm:text-[13px]" aria-label="Mainboard or SME" value={q.type} onChange={(e) => setQ({ ...q, type: e.target.value as IpoQuery["type"] })}>
                 <option value="all">All types</option>
                 <option value="mainboard">Mainboard</option>
@@ -125,24 +132,50 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
                 <option value="minimum">Lowest minimum</option>
               </Select>
             </div>
-           </div>
-            <div className="flex items-center justify-between gap-2">
-              <SourceLine />
-              {liveIposAvailable() && (
-                <button type="button" onClick={() => void refreshIpos(true)} disabled={busy} className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-ink-2 hover:text-ink disabled:opacity-60">
-                  <RefreshCw className={cn("h-3.5 w-3.5", busy && "animate-spin")} aria-hidden />
-                  {busy ? "Checking…" : "Check again"}
-                </button>
-              )}
-            </div>
-          </div>
+          )}
           {!rows.length && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">{q.text ? "No IPO matches that search." : `No ${view === "closed" ? "recently closed" : view} IPOs match.`}</p>}
-          {yours.length > 0 && <Group title="You applied" yours rows={yours} onOpen={setOpenId} />}
-          {others.length > 0 && <Group title={yours.length ? "Others" : "You haven't applied for these"} rows={others} onOpen={setOpenId} />}
+          {yours.length > 0 && <Group title="You applied" rows={yours} onOpen={setOpenId} />}
+          {others.length > 0 && <Group title={yours.length ? "Others" : null} rows={others} onOpen={setOpenId} />}
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[12px] text-ink-3">
+              <SourceLine />
+              {rows.length > 0 && <span className="block">Profit is for one lot before charges. GMP is unofficial and typed by you.</span>}
+            </p>
+            {liveIposAvailable() && (
+              <Button variant="ghost" className="h-10 w-10 shrink-0 px-0" aria-label="Check for updates now" disabled={busy} onClick={() => void refreshIpos(true)} icon={<RefreshCw className={cn("h-4 w-4", busy && "animate-spin")} />} />
+            )}
+          </div>
         </>
       )}
       <IpoDetail ipo={current} app={current ? myApplication(current, apps) : null} onClose={() => setOpenId(null)} onAdd={onAdd} onEdit={onEdit} />
+      <AlertSettings open={alertsOpen} onClose={() => setAlertsOpen(false)} />
     </div>
+  );
+}
+
+function AlertSettings({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { ds } = useFinance();
+  const updatePrefs = useStore((s) => s.updatePrefs);
+  const prefs = ds.profile.preferences ?? {};
+  const mine = prefs.ipoAlerts ?? {};
+  const bell = prefs.notifications?.modules?.ipo !== false;
+  return (
+    <Sheet open={open} onClose={onClose} title="IPO alerts" size="sm" footer={<div className="flex justify-end"><Button onClick={onClose}>Done</Button></div>}>
+      <p className="mb-2 text-[13.5px] text-ink-2">For IPOs you applied for: allotment and listing dates. For others: opening and closing dates.</p>
+      <Switch checked={bell} onChange={(v) => updatePrefs({ notifications: { ...prefs.notifications, modules: { ...prefs.notifications?.modules, ipo: v } } })} label="Show them in the app's bell" />
+      <Switch
+        checked={!!mine.push}
+        onChange={async (v) => {
+          if (v) {
+            const r = pushSupported() ? await enableAlarmPush() : "unsupported";
+            if (r !== "on") return void toast.error(r === "denied" ? "Notifications are blocked for this site in your browser settings." : "This device can't receive notifications. On an iPhone, add Nudge Chapters to the Home Screen first.");
+          }
+          await updatePrefs({ ipoAlerts: { ...mine, push: v } });
+        }}
+        label="Send them to my devices"
+      />
+      <Switch checked={!!mine.sme} onChange={(v) => updatePrefs({ ipoAlerts: { ...mine, sme: v } })} label="Include SME IPOs I haven't applied for" />
+    </Sheet>
   );
 }
 
@@ -154,16 +187,15 @@ function NoList({ busy, configured, failed, onAdd }: { busy: boolean; configured
   return <EmptyState icon={TriangleAlert} title="Couldn't get the IPO list" body={failed ?? "The source sent nothing back."} action={<Button onClick={() => void refreshIpos(true)}>Try again</Button>} />;
 }
 
-function Group({ title, yours, rows, onOpen }: { title: string; yours?: boolean; rows: { ipo: LiveIpo; app: IpoApplication | null }[]; onOpen: (id: string) => void }) {
+function Group({ title, rows, onOpen }: { title: string | null; rows: { ipo: LiveIpo; app: IpoApplication | null }[]; onOpen: (id: string) => void }) {
   return (
-    <section className={cn("rounded-2xl bg-surface", yours ? "border-2 border-brand" : "border border-line")}>
-      <h2 className="px-3 pb-1 pt-2.5 text-[13px] font-semibold sm:px-4">
-        {title} <span className="num font-normal text-ink-3">{rows.length}</span>
-      </h2>
-      <ul className="divide-y divide-line">
+    <section>
+      {title && <h2 className="mb-1.5 text-[13px] font-semibold text-ink-2">{title}</h2>}
+      <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
         {rows.map(({ ipo, app }) => (
-          <li key={ipo.id}>
+          <li key={ipo.id} className="flex items-center gap-2 pr-3 sm:pr-4">
             <IpoRow ipo={ipo} app={app} onOpen={() => onOpen(ipo.id)} />
+            <OneLot ipo={ipo} />
           </li>
         ))}
       </ul>
@@ -178,10 +210,10 @@ function usePrice() {
 }
 
 function whenLine(i: LiveIpo, stage: Stage, today: string): string {
-  if (stage === "upcoming") return i.openDate ? `Opens ${formatDate(i.openDate, "medium")}${i.closeDate ? `, closes ${formatDate(i.closeDate, "medium")}` : ""}` : "Dates not announced";
-  if (stage === "open") return i.closeDate ? `Closes ${formatDate(i.closeDate, "medium")} (${relativeDays(today, i.closeDate)})` : "Open now";
-  if (i.listingPrice != null && i.listingDate) return `Listed ${formatDate(i.listingDate, "medium")}`;
-  return i.listingDate && i.listingDate >= today ? `Closed. Lists ${formatDate(i.listingDate, "medium")}` : i.closeDate ? `Closed ${formatDate(i.closeDate, "medium")}` : "Closed";
+  if (stage === "upcoming") return i.openDate ? `Opens ${formatDate(i.openDate, "short")}` : "Dates not announced";
+  if (stage === "open") return i.closeDate ? `Closes ${relativeDays(today, i.closeDate)}` : "Open now";
+  if (i.status === "listed") return i.listingDate ? `Listed ${formatDate(i.listingDate, "short")}` : "Listed";
+  return i.listingDate ? `Closed, lists ${formatDate(i.listingDate, "short")}` : "Closed, not listed yet";
 }
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -195,32 +227,93 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 
 function IpoRow({ ipo, app, onOpen }: { ipo: LiveIpo; app: IpoApplication | null; onOpen: () => void }) {
   const { ctx, today } = useFinance();
-  const price = usePrice()(ipo);
   const stage = stageOf(ipo, today);
   const min = minInvestment(ipo);
-  const right = ipo.listingPrice != null ? [formatMoney(ipo.listingPrice, ctx, { decimals: true }), "listed at"] : ipo.subscription != null ? [xTimes(ipo.subscription), "subscribed"] : null;
+  const bits = [whenLine(ipo, stage, today), stage !== "closed" && min != null && formatMoney(min, ctx), stage === "open" && ipo.subscription != null && `${xTimes(ipo.subscription)} subscribed`, ipo.type === "sme" && "SME"].filter(Boolean);
   return (
-    <button type="button" onClick={onOpen} className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2 sm:px-4">
-      <EntityIcon kind="stock" name={ipo.name} />
-      <span className="min-w-0 flex-1">
-        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <span className="text-[14.5px] font-semibold leading-snug">{ipo.name}</span>
-          {app && <MineTag app={app} />}
-          <StageTag stage={stage} listed={ipo.status === "listed"} />
-          <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11.5px] font-medium text-ink-2">{ipo.type === "sme" ? "SME" : "Mainboard"}</span>
-        </span>
-        <span className="num mt-0.5 block text-[12.5px] text-ink-3">
-          {whenLine(ipo, stage, today)} · {price ?? "price not announced"}
-          {min != null && ` · minimum ${formatMoney(min, ctx)}`}
-        </span>
-      </span>
-      {right && (
-        <span className="shrink-0 text-right">
-          <span className="num block text-[14.5px] font-semibold">{right[0]}</span>
-          <span className="block text-[11.5px] text-ink-3">{right[1]}</span>
-        </span>
-      )}
+    <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-2xl px-3 py-3 text-left transition-colors hover:bg-surface-2 sm:px-4">
+      <span className="block text-[15px] font-semibold leading-snug">{ipo.name}</span>
+      <span className="num mt-0.5 block text-[12.5px] text-ink-3">{bits.join(" · ")}</span>
+      {app && <span className="mt-1.5 block"><MineTag app={app} /></span>}
     </button>
+  );
+}
+
+/** The premium you typed for this IPO, saved with your account. */
+function usePremium(id: string) {
+  const { ds, today } = useFinance();
+  const updatePrefs = useStore((s) => s.updatePrefs);
+  const all = ds.profile.preferences?.ipoPremiums ?? {};
+  const save = (v: number | null) => {
+    if (v !== (all[id]?.v ?? null)) void updatePrefs({ ipoPremiums: setPremium(all, id, v, today, useIpoFeed.getState().feed?.ipos ?? []) });
+  };
+  return { mine: all[id] ?? null, save };
+}
+
+/** A box for the premium. Estimates follow as you type; it is saved when you leave the box. */
+function PremiumInput({ id, text, onText, className, placeholder, label }: { id: string; text: string; onText: (t: string) => void; className?: string; placeholder: string; label: string }) {
+  const { save } = usePremium(id);
+  return (
+    <NumberInput
+      step="any"
+      // "text": the number pad on iPhones has no minus key.
+      inputMode="text"
+      value={text}
+      placeholder={placeholder}
+      aria-label={label}
+      className={className}
+      onChange={(e) => onText(e.target.value)}
+      onBlur={(e) => !e.target.validity.badInput && save(toNumber(e.target.value))}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+    />
+  );
+}
+const toNumber = (t: string) => (t.trim() === "" || !Number.isFinite(Number(t)) ? null : Number(t));
+
+/** Real profit or loss: green or red, always with a sign and the word. */
+function Result({ value, note }: { value: number; note?: string }) {
+  const { ctx } = useFinance();
+  return (
+    <span className="num block">
+      <span className={cn("block text-[15px] font-semibold", value > 0 ? "text-ok" : value < 0 ? "text-danger" : "text-ink")}>{formatMoney(value, ctx, { sign: true })}</span>
+      <span className="block text-[12px] text-ink-3">{value > 0 ? "profit" : value < 0 ? "loss" : "no change"}{note}</span>
+    </span>
+  );
+}
+
+const estimate = "border-b-2 border-dotted border-future font-semibold text-future-ink";
+
+/** In the list: the real profit or loss once listed, else your GMP and what one lot would make. */
+function OneLot({ ipo }: { ipo: LiveIpo }) {
+  const { ctx } = useFinance();
+  const { mine } = usePremium(ipo.id);
+  const [draft, setDraft] = useState<string | null>(null);
+  const saved = mine ? String(mine.v) : "";
+  const [seen, setSeen] = useState(saved);
+  // Changed inside the IPO or on another device: show that.
+  if (seen !== saved) {
+    setSeen(saved);
+    setDraft(null);
+  }
+  const text = draft ?? saved;
+  const p = oneLot(ipo, toNumber(text));
+  if (p?.real) return <span className="shrink-0 text-right"><Result value={p.gross} note={` ${formatPct(Math.abs(p.pct))}`} /></span>;
+  if (ipo.status === "listed") return <span className="w-24 shrink-0 text-right text-[12px] text-ink-3">Listing price not in yet</span>;
+  // Nothing to work out before the price is announced.
+  if (!ipo.priceMax) return null;
+  return (
+    <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-4">
+      <span className="num whitespace-nowrap text-[14px] sm:w-32 sm:text-right" aria-label="Estimated profit for one lot">
+        <span className="text-[12px] text-ink-3">{ipo.lotSize ? "1 lot " : "No lot size yet"}</span>
+        {p ? <span className={estimate}>{formatMoney(p.gross, ctx, { sign: true })}</span> : ipo.lotSize && <span className="text-ink-3">–</span>}
+      </span>
+      <label className="flex items-center gap-1.5 text-[12px] text-ink-3">
+        GMP
+        <span className="w-20">
+          <PremiumInput id={ipo.id} text={text} onText={setDraft} placeholder="₹" label={`Grey market premium for ${ipo.name}, rupees per share`} className="px-2.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+        </span>
+      </label>
+    </span>
   );
 }
 
@@ -252,62 +345,143 @@ function DetailBody({ ipo, app, onAdd, onEdit }: { ipo: LiveIpo; app: IpoApplica
   const days = useIpoFeed((s) => s.feed?.days[ipo.id]) ?? [];
   const stage = stageOf(ipo, today);
   const p = pointers(ipo, today);
+  const c = ipo.company ?? null;
+  const a = assess(ipo, c, stage === "closed");
   const d = (x: string | null) => (x ? formatDate(x, "medium") : null);
   const min = minInvestment(ipo);
+  const real = ipo.listingPrice != null ? oneLot(ipo, null) : null;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap gap-1.5">
-        {app && <MineTag app={app} />}
+      <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
         <StageTag stage={stage} listed={ipo.status === "listed"} />
-        <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11.5px] font-medium text-ink-2">{ipo.type === "sme" ? "SME" : "Mainboard"}</span>
-        {ipo.industry && <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11.5px] font-medium text-ink-2">{ipo.industry}</span>}
+        {[ipo.type === "sme" ? "SME" : "Mainboard", ipo.industry].filter(Boolean).join(" · ")}
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+        <Fact label="Price per share">{price(ipo)}</Fact>
+        <Fact label={minLots(ipo) > 1 ? `You need, for ${minLots(ipo)} lots` : "You need, for 1 lot"}>{min != null ? formatMoney(min, ctx) : null}</Fact>
+        <Fact label="Subscribed">{ipo.subscription != null ? xTimes(ipo.subscription) : stage === "upcoming" ? "Not open" : null}</Fact>
+        <Fact label={stage === "upcoming" ? "Opens" : "Closes"}>{d(stage === "upcoming" ? ipo.openDate : ipo.closeDate)}</Fact>
+        <Fact label="Allotment">{d(ipo.allotmentDate)}</Fact>
+        <Fact label="Listing">{d(ipo.listingDate)}</Fact>
       </div>
       <Yours ipo={ipo} app={app} stage={stage} onAdd={onAdd} onEdit={onEdit} />
-      <Box title="The issue" sub={<SourceLine />}>
-        <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
-          <Fact label="Price per share">{price(ipo)}</Fact>
-          <Fact label="Shares in one lot">{ipo.lotSize?.toLocaleString("en-IN") ?? null}</Fact>
-          <Fact label={`Minimum (${minLots(ipo)} lot${minLots(ipo) === 1 ? "" : "s"})`}>{min != null ? formatMoney(min, ctx) : null}</Fact>
-          <Fact label="Issue size">{ipo.issueSize != null ? `₹${ipo.issueSize.toLocaleString("en-IN")} crore` : null}</Fact>
-          <Fact label="Exchange">{ipo.exchange?.replace(/,\s*/g, ", ") ?? null}</Fact>
-          <Fact label="Subscribed (all investors)">{ipo.subscription != null ? xTimes(ipo.subscription) : stage === "upcoming" ? "Not open" : null}</Fact>
-          <Fact label="Opens">{d(ipo.openDate)}</Fact>
-          <Fact label="Closes">{d(ipo.closeDate)}</Fact>
-          <Fact label="Allotment">{d(ipo.allotmentDate)}</Fact>
-          <Fact label="Refunds start">{d(ipo.refundDate)}</Fact>
-          <Fact label={ipo.listingPrice != null ? "Listed on" : "Expected listing"}>{d(ipo.listingDate)}</Fact>
-          {ipo.listingPrice != null && <Fact label="Listed at">{formatMoney(ipo.listingPrice, ctx, { decimals: true })}</Fact>}
-        </div>
-        {days.length > 1 && (
-          <p className="num mt-4 text-[12.5px] text-ink-2">Subscribed day by day: {days.map(([day, t]) => `${formatDate(day, "short")} ${xTimes(t)}`).join(" · ")}</p>
+      {real ? (
+        <Box title="One lot since the issue">
+          <Result value={real.gross} note={` of ${formatPct(Math.abs(real.pct))}, before charges`} />
+          <p className="num mt-1 text-[13px] text-ink-2">Issued at {formatMoney(ipo.priceMax!, ctx, { decimals: true })}, listed at {formatMoney(ipo.listingPrice!, ctx, { decimals: true })}</p>
+        </Box>
+      ) : ipo.status !== "listed" && <WhatIf ipo={ipo} app={app} />}
+      <Box title="Quick look">
+        <dl className="flex flex-col gap-2.5">
+          <VerdictLine title="Business" v={a.business} />
+          <VerdictLine title="Price" v={a.valuation} />
+          <VerdictLine title="Demand" v={a.listing} />
+        </dl>
+        <p className="mt-3 text-[12px] text-ink-3">Fixed rules on published figures. Not advice, and it can be wrong.</p>
+      </Box>
+      <div className="divide-y divide-line rounded-2xl border border-line bg-surface">
+        {c && (
+          <More title="Company figures">
+            {c.about && <p className="text-[13.5px] text-ink-2">{c.about}</p>}
+            <Years c={c} />
+            <p className="mt-2 text-[12px] text-ink-3">From Upstox{ipo.companyAt && `, read ${readAt(ipo.companyAt)}`}</p>
+          </More>
         )}
-        <p className="mt-4 border-t border-line pt-3 text-[12.5px] text-ink-3">Not available from our source: retail, NII and QIB subscription, the fresh issue and OFS split, and grey market premium.</p>
-      </Box>
-      {ipo.listingPrice == null && <WhatIf ipo={ipo} app={app} />}
-      <Box title="Before you decide" sub="From the figures above only. This is not advice to buy or avoid.">
-        <div className="grid gap-4 sm:grid-cols-2">
-          <PointList icon={CircleCheck} cls="text-ok" title="In its favour" items={p.good} empty="Nothing stands out yet." />
-          <PointList icon={TriangleAlert} cls="text-warn" title="Watch out for" items={p.watch} empty="Nothing stands out yet." />
-        </div>
-        <div className="mt-4 border-t border-line pt-4">
-          <PointList icon={CircleHelp} cls="text-ink-3" title="Not checked here: look in the prospectus" items={p.unknown} empty="" />
-        </div>
-      </Box>
-      <Box title="Documents and registrar">
-        <div className="flex flex-col gap-2 text-[13.5px]">
-          {ipo.rhpUrl && <Out href={ipo.rhpUrl}>Final prospectus (RHP)</Out>}
-          {ipo.drhpUrl && <Out href={ipo.drhpUrl}>Draft prospectus (DRHP)</Out>}
-          {!ipo.rhpUrl && !ipo.drhpUrl && <p className="text-ink-3">No prospectus link from the source yet.</p>}
-          {ipo.registrar ? (
-            <p className="text-ink-2">
-              Registrar: {ipo.registrar.name}
-              {ipo.registrar.phone && ` · ${ipo.registrar.phone}`}
-              {ipo.registrar.email && ` · ${ipo.registrar.email}`}
-            </p>
-          ) : <p className="text-ink-3">Registrar not given yet.</p>}
-          {ipo.registrar?.website && <Out href={ipo.registrar.website}>Registrar&apos;s website, for checking allotment</Out>}
-        </div>
-      </Box>
+        <More title="Good and bad points">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <PointList icon={CircleCheck} cls="text-ok" title="Good" items={[...a.checks.filter((x) => x.ok).map((x) => x.text), ...p.good]} empty="Nothing stands out yet." />
+            <PointList icon={TriangleAlert} cls="text-warn" title="Watch out for" items={[...a.checks.filter((x) => !x.ok).map((x) => x.text), ...p.watch]} empty="Nothing stands out yet." />
+          </div>
+          <p className="mt-3 text-[12.5px] text-ink-3">
+            {!c && "No company figures from Upstox yet, which is common before listing. "}
+            Not checked: how the money will be used, new shares against shares sold by owners, business risks and court cases. The prospectus has these.
+          </p>
+        </More>
+        <More title="More details and documents">
+          <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3">
+            <Fact label="Shares in one lot">{ipo.lotSize?.toLocaleString("en-IN") ?? null}</Fact>
+            <Fact label="Issue size">{ipo.issueSize != null ? `₹${ipo.issueSize.toLocaleString("en-IN")} crore` : null}</Fact>
+            <Fact label="Exchange">{ipo.exchange?.replace(/,\s*/g, ", ") ?? null}</Fact>
+            <Fact label={stage === "upcoming" ? "Closes" : "Opened"}>{d(stage === "upcoming" ? ipo.closeDate : ipo.openDate)}</Fact>
+            <Fact label="Refunds start">{d(ipo.refundDate)}</Fact>
+          </div>
+          {days.length > 1 && <p className="num mt-4 text-[12.5px] text-ink-2">Subscribed by day: {days.map(([day, t]) => `${formatDate(day, "short")} ${xTimes(t)}`).join(" · ")}</p>}
+          <div className="mt-4 flex flex-col gap-2 text-[13.5px]">
+            {ipo.rhpUrl && <Out href={ipo.rhpUrl}>Final prospectus (RHP)</Out>}
+            {ipo.drhpUrl && <Out href={ipo.drhpUrl}>Draft prospectus (DRHP)</Out>}
+            {ipo.registrar?.website && <Out href={ipo.registrar.website}>Check allotment with {ipo.registrar.name}</Out>}
+            {ipo.registrar && (ipo.registrar.phone || ipo.registrar.email) && <p className="text-ink-3">{[ipo.registrar.phone, ipo.registrar.email].filter(Boolean).join(" · ")}</p>}
+          </div>
+          <p className="mt-3 text-[12px] text-ink-3">Upstox doesn&apos;t give subscription by investor type, or the split between new shares and shares sold by owners.</p>
+        </More>
+      </div>
+      <SourceLine />
+    </div>
+  );
+}
+
+/** A closed row that opens to show more. */
+function More({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-[14px] font-medium [&::-webkit-details-marker]:hidden">
+        {title}
+        <ChevronDown className="h-4 w-4 text-ink-3 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+      </summary>
+      <div className="px-4 pb-4">{children}</div>
+    </details>
+  );
+}
+
+const TONE: Record<Verdict["tone"], { cls: string; icon: typeof Lock }> = {
+  ok: { cls: "text-ok", icon: CircleCheck },
+  warn: { cls: "text-warn", icon: TriangleAlert },
+  danger: { cls: "text-danger", icon: CircleX },
+  none: { cls: "text-ink-3", icon: CircleHelp },
+};
+
+function VerdictLine({ title, v }: { title: string; v: Verdict }) {
+  const { cls, icon: Icon } = TONE[v.tone];
+  return (
+    <div className="grid grid-cols-[4.5rem_1fr] text-[13.5px]">
+      <dt className="text-ink-3">{title}</dt>
+      <dd>
+        <span className={cn("flex items-center gap-1.5 font-semibold", cls)}>
+          <Icon className="h-4 w-4 shrink-0" aria-hidden />
+          {v.label}
+        </span>
+        <span className="block text-[12.5px] text-ink-3">{v.why}</span>
+      </dd>
+    </div>
+  );
+}
+
+function Years({ c }: { c: CompanyFacts }) {
+  const years = c.revenue.slice(0, 3).map((r) => r[0]).reverse();
+  if (!years.length) return null;
+  const rows = ([["Sales", c.revenue], ["Operating profit", c.operatingProfit], ["Net profit", c.netProfit], ["Cash from business", c.operatingCash]] as const).filter(([, p]) => p.length);
+  return (
+    <div className="mt-4 overflow-x-auto">
+      <table className="num w-full text-[13px]">
+        <caption className="pb-1 text-left text-[12px] text-ink-3">₹ crore, {c.basis === "consolidated" ? "whole group" : "the company alone"}</caption>
+        <thead>
+          <tr className="border-b border-line text-ink-3">
+            <th className="sticky left-0 bg-surface py-1.5 text-left font-medium">Year to</th>
+            {years.map((y) => <th key={y} className="whitespace-nowrap py-1.5 pl-3 text-right font-medium">{y}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, p]) => (
+            <tr key={label} className="border-b border-line last:border-0">
+              <th className="sticky left-0 bg-surface py-1.5 text-left font-normal text-ink-2">{label}</th>
+              {years.map((y) => {
+                const v = p.find((x) => x[0] === y)?.[1];
+                return <td key={y} className={cn("whitespace-nowrap py-1.5 pl-3 text-right font-medium", v != null && v < 0 && "text-danger")}>{v == null ? "–" : v.toLocaleString("en-IN", { maximumFractionDigits: 1 })}</td>;
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }
@@ -343,34 +517,29 @@ function Yours({ ipo, app, stage, onAdd, onEdit }: { ipo: LiveIpo; app: IpoAppli
   const [busy, setBusy] = useState(false);
   if (!app)
     return (
-      <Box title="Did you apply for this?" sub={stage === "upcoming" ? "Bidding hasn't started. Come back and mark it once you have applied." : "Marking it here only keeps your record. It doesn't send an application."}>
-        {stage === "upcoming" ? (
-          <p className="text-[13.5px] text-ink-2">Not applied</p>
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="primary"
-              icon={<BadgeCheck className="h-4 w-4" />}
-              onClick={() => onAdd({ name: ipo.name, symbol: ipo.symbol, price: ipo.priceMax ?? undefined, lot_size: ipo.lotSize ?? undefined, lots: minLots(ipo), apply_date: ipo.closeDate && ipo.closeDate < today ? ipo.closeDate : today })}
-            >
-              Yes, I applied
-            </Button>
-            <span className="text-[13px] text-ink-3">Marked as not applied</span>
-          </div>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-line bg-surface p-4">
+        <span>
+          <span className="block text-[15px] font-semibold">Not applied</span>
+          <span className="block text-[12.5px] text-ink-3">{stage === "upcoming" ? "Bidding hasn't started." : "Marking it only keeps your record."}</span>
+        </span>
+        {stage !== "upcoming" && (
+          <Button
+            variant="primary"
+            icon={<BadgeCheck className="h-4 w-4" />}
+            onClick={() => onAdd({ name: ipo.name, symbol: ipo.symbol, price: ipo.priceMax ?? undefined, lot_size: ipo.lotSize ?? undefined, lots: minLots(ipo), apply_date: ipo.closeDate && ipo.closeDate < today ? ipo.closeDate : today })}
+          >
+            I applied
+          </Button>
         )}
-      </Box>
+      </div>
     );
   const waiting = app.status === "applied" && ipo.allotmentDate && ipo.allotmentDate <= today;
   const canList = app.status === "allotted" && ipo.listingPrice != null;
   return (
-    <Box title="Your application" yours>
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
-        <Fact label="Status">{IPO_STATUS_LABEL[app.status]}</Fact>
-        <Fact label="Applied on">{formatDate(app.apply_date, "medium")}</Fact>
-        <Fact label="Lots">{app.lots} × {app.lot_size.toLocaleString("en-IN")} shares</Fact>
-        <Fact label="Amount">{formatMoney(ipoApplied(app), ctx)}</Fact>
-        {app.allotted_shares > 0 && <Fact label="Shares you got">{app.allotted_shares.toLocaleString("en-IN")}</Fact>}
-      </div>
+    <Box title="You applied" yours>
+      <p className="num -mt-2 text-[13.5px] text-ink-2">
+        {[IPO_STATUS_LABEL[app.status], `${app.lots} lot${app.lots === 1 ? "" : "s"}`, formatMoney(ipoApplied(app), ctx), app.allotted_shares > 0 && `${app.allotted_shares.toLocaleString("en-IN")} shares received`, app.apply_date && formatDate(app.apply_date, "short")].filter(Boolean).join(" · ")}
+      </p>
       {waiting && <p className="mt-3 text-[13px] text-warn">Allotment was due {formatDate(ipo.allotmentDate, "medium")}. Check with the registrar, then update your status.</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button variant={canList ? "secondary" : "primary"} onClick={() => onEdit(app)}>Update status or edit</Button>
@@ -399,48 +568,34 @@ function Yours({ ipo, app, stage, onAdd, onEdit }: { ipo: LiveIpo; app: IpoAppli
 
 function WhatIf({ ipo, app }: { ipo: LiveIpo; app: IpoApplication | null }) {
   const { ctx } = useFinance();
-  const least = minLots(ipo);
-  const [lots, setLots] = useState(String(app?.lots ?? least));
-  const [premium, setPremium] = useState("");
-  const [flat, setFlat] = useState<number | null>(20);
+  const [lots, setLots] = useState("1");
+  const saved = usePremium(ipo.id).mine;
+  const [premium, setText] = useState(saved ? String(saved.v) : "");
   const price = app?.price ?? ipo.priceMax;
   const lot = ipo.lotSize ?? app?.lot_size ?? null;
-  if (!price || !lot) return <Box title="What if it lists higher or lower?"><p className="text-[13.5px] text-ink-3">You can work this out once the price and lot size are announced.</p></Box>;
+  if (!price || !lot) return null;
   const n = Math.max(0, Math.floor(Number(lots) || 0));
-  const guess = premium.trim() === "" || !Number.isFinite(Number(premium)) ? null : Number(premium);
-  const all = guess == null || n < 1 ? null : guessProfit(price, guess, n * lot, flat ?? 0);
-  const small = guess == null || n <= least ? null : guessProfit(price, guess, least * lot, flat ?? 0);
+  const guess = toNumber(premium);
+  const all = guess == null || n < 1 ? null : guessProfit(price, guess, n * lot, USUAL_CHARGES);
   const m = (v: number) => formatMoney(v, ctx, { sign: true });
   return (
-    <Box title="What if it lists higher or lower?" sub="Type your own guess for the change per share on listing day. No official source gives one.">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+    <Box title="Estimated profit">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="GMP, ₹ per share">
+          <PremiumInput id={ipo.id} text={premium} onText={setText} placeholder="e.g. 12 or -5" label="GMP, rupees per share" />
+        </Field>
         <Field label="Lots">
-          <NumberInput min={least} step={1} value={lots} onChange={(e) => setLots(e.target.value)} />
-        </Field>
-        <Field label="Your guess, ₹ per share" help="Use a minus for a fall, such as -10.">
-          <NumberInput step="any" value={premium} onChange={(e) => setPremium(e.target.value)} placeholder="e.g. 12" inputMode="text" />
-        </Field>
-        <Field label="Broker and demat charges">
-          <AmountInput value={flat} onChange={setFlat} currency={ctx.currency} locale={ctx.locale} ariaLabel="Broker and demat charges" />
+          <NumberInput min={1} step={1} value={lots} onChange={(e) => setLots(e.target.value)} />
         </Field>
       </div>
-      <p className="num mt-3 text-[13.5px] text-ink-2">
-        You put in <span className="font-semibold text-ink">{formatMoney(n * lot * price, ctx)}</span> for {(n * lot).toLocaleString("en-IN")} shares at {formatMoney(price, ctx, { decimals: !Number.isInteger(price) })}.
-        {n < least && <span className="text-warn"> The smallest application is {least} lots.</span>}
-      </p>
       {all && (
-        <div className="mt-3 rounded-2xl border-2 border-dotted border-future bg-future-soft p-4 text-future-ink">
-          <p className="text-[12.5px] font-semibold">Estimate from your guess</p>
-          <div className="num mt-2 grid grid-cols-2 gap-x-3 gap-y-3 text-[14px] sm:grid-cols-4">
-            <Est label="Listing price" value={formatMoney(all.listingPrice, ctx, { decimals: true })} />
-            <Est label="Per share" value={`${formatMoney(all.perShare, ctx, { sign: true, decimals: true })} (${all.pct >= 0 ? "+" : ""}${formatPct(all.pct)})`} />
-            <Est label="Before charges" value={m(all.gross)} />
-            <Est label="After charges" value={m(all.net)} />
-          </div>
-          {small && <p className="num mt-3 text-[13px]">If you only get the smallest lot ({(least * lot).toLocaleString("en-IN")} shares): {m(small.net)} after charges.</p>}
+        <div className="num mt-3 grid grid-cols-3 gap-3 rounded-2xl border-2 border-dotted border-future bg-future-soft p-3 text-[14px] text-future-ink">
+          <Est label="Lists at" value={formatMoney(all.listingPrice, ctx, { decimals: !Number.isInteger(all.listingPrice) })} />
+          <Est label="Profit" value={m(all.gross)} />
+          <Est label="After charges" value={m(all.net)} />
         </div>
       )}
-      <p className="mt-3 text-[12px] text-ink-3">Real listing prices can be very different, and you may get fewer shares or none. Charges include 0.1% securities tax and exchange fees on the sale. Income tax isn&apos;t included.</p>
+      <p className="mt-2 text-[12px] text-ink-3">GMP is unofficial and typed by you{saved ? ` (${formatDate(saved.on, "short")})` : ""}. This is a guess: the real price can be very different, and you may not get shares.</p>
     </Box>
   );
 }

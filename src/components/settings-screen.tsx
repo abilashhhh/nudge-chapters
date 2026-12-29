@@ -246,6 +246,7 @@ const MODULES: { id: AlertModule; label: string }[] = [
   { id: "lending", label: "Repayments owed to you or by you" },
   { id: "goals", label: "Goals going off track" },
   { id: "spending", label: "Unusually large expenses" },
+  { id: "ipo", label: "IPO opening, closing, allotment and listing dates" },
 ];
 
 function Notifications() {
