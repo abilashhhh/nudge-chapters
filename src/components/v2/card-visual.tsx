@@ -5,6 +5,7 @@ import { cn } from "@/lib/cn";
 import { skinFor, type Skin } from "@/lib/v2/card-skins";
 import { CardArt } from "./card-art";
 import type { Account, CreditCard } from "@/lib/types";
+import { useHidden } from "../money";
 
 /** The network's mark, drawn (not the networks' logo files). */
 function NetworkMark({ network, tier }: { network?: string | null; tier?: string }) {
@@ -281,11 +282,12 @@ export interface CardVisualProps {
 export function CardVisual({ card, used, usedLabel, due, dueTone, toPay, onClick, className, index }: CardVisualProps) {
   const skin = skinFor("credit", card.name, card.issuer, card.color);
   const pct = used == null ? null : Math.max(0, Math.min(1, used));
+  const hidden = useHidden();
   // With the amount to pay on the front, the limit used is one short line under it.
   const footer = toPay ? (
     <>
       <span className={cn("block truncate text-[length:calc(10*0.2941cqw)] uppercase tracking-wider", toPay.tone === "late" ? "text-[#ffb4b6]" : "opacity-75")}>{toPay.label}</span>
-      <span className="num block truncate text-[length:calc(18*0.2941cqw)] font-semibold leading-tight">{toPay.amount}</span>
+      <span className="num block truncate text-[length:calc(18*0.2941cqw)] font-semibold leading-tight"><span className={cn(hidden && "masked")}>{toPay.amount}</span></span>
       {(usedLabel || pct != null) && <span className="mt-[calc(2*0.2941cqw)] block truncate text-[length:calc(9*0.2941cqw)] uppercase tracking-wider opacity-60">{usedLabel ?? `Limit used · ${Math.round((pct ?? 0) * 100)}%`}</span>}
     </>
   ) : pct != null ? (

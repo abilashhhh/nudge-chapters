@@ -15,7 +15,7 @@ import { billColors } from "@/lib/v2/card-skins";
 import { fromOldestDue, owedGrid, withDueDates } from "@/lib/v2/grids";
 import type { Account } from "@/lib/types";
 import { TxRow } from "../event-row";
-import { Money } from "../money";
+import { Money, useHidden } from "../money";
 import { Button } from "../ui/button";
 import { Field, Select } from "../ui/form";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
@@ -359,8 +359,8 @@ function OwedStatus({ g }: { g: ReimbursementGroup & { undated: boolean } }) {
 
 /** One person as a coloured card, like the fund and chit cards: what's left, and how much has come back. */
 function PersonTile({ g, onClick, index }: { g: ReimbursementGroup & { undated: boolean }; onClick: () => void; index: number }) {
-  const { ctx, ds } = useFinance();
-  const hidden = !!ds.profile.preferences?.maskValues;
+  const { ctx } = useFinance();
+  const hidden = useHidden();
   const done = g.outstanding <= 0.5;
   return (
     <ColourTile

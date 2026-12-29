@@ -28,8 +28,8 @@ export function Money({
   tone?: "auto" | "pl" | "in" | "out";
   currency?: string;
 }) {
-  const { ctx, ds } = useFinance();
-  const masked = !!ds.profile.preferences?.maskValues;
+  const { ctx } = useFinance();
+  const masked = useHidden();
   const c = currency ? { ...ctx, currency } : ctx;
   const text = compact ? formatCompact(value, c) : formatMoney(value, c, { sign, decimals });
   const toneCls =
@@ -45,6 +45,11 @@ export function Money({
       {text}
     </span>
   );
+}
+
+/** True while "Hide amounts" is on. For amounts read aloud, or drawn by something other than <Money>. */
+export function useHidden(): boolean {
+  return !!useFinance().ds.profile.preferences?.maskValues;
 }
 
 export function useMoneyFormat() {
