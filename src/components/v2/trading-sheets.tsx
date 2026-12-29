@@ -210,7 +210,7 @@ export function TradeSheet({ open, trade, preset, onClose }: { open: boolean; tr
 const STATUSES: IpoStatus[] = ["applied", "allotted", "not_allotted", "listed", "sold", "withdrawn"];
 const CATEGORY: Record<IpoApplication["category"], string> = { retail: "Retail", shni: "Small HNI", bhni: "Big HNI", employee: "Employee", shareholder: "Shareholder", other: "Other" };
 
-export function IpoSheet({ open, ipo, onClose }: { open: boolean; ipo?: IpoApplication | null; onClose: () => void }) {
+export function IpoSheet({ open, ipo, preset, onClose }: { open: boolean; ipo?: IpoApplication | null; preset?: Partial<IpoApplication>; onClose: () => void }) {
   const { ds, today, ctx } = useFinance();
   const [f, setF] = useState<Partial<IpoApplication>>({});
   const [error, setError] = useState<string | null>(null);
@@ -218,9 +218,9 @@ export function IpoSheet({ open, ipo, onClose }: { open: boolean; ipo?: IpoAppli
   const [confirm, setConfirm] = useState(false);
   useEffect(() => {
     if (!open) return;
-    setF(ipo ? { ...ipo } : { category: "retail", apply_date: today, lots: 1, status: "applied", allotted_shares: 0 });
+    setF(ipo ? { ...ipo } : { category: "retail", apply_date: today, lots: 1, status: "applied", allotted_shares: 0, ...preset });
     setError(null);
-  }, [open, ipo, today]);
+  }, [open, ipo, preset, today]);
   const set = <K extends keyof IpoApplication>(k: K, v: IpoApplication[K]) => setF((x) => ({ ...x, [k]: v }));
   const st = f.status ?? "applied";
   const got = st === "allotted" || st === "listed" || st === "sold";

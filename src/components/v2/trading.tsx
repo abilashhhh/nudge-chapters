@@ -23,6 +23,7 @@ import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
 import { useTraining } from "../training/actions";
 import { EntityIcon } from "./entity-icon";
+import { IpoTab } from "./ipo";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
 import { StatTile, V2PageHeader } from "./ui";
 
@@ -76,7 +77,7 @@ export function TradingScreen() {
   const [tab, setTab] = useTab(TABS, "overview");
   const { ds, today, ctx, positions } = useFinance();
   const [editing, setEditing] = useState<{ trade?: Trade | null; preset?: Partial<Trade> } | null>(null);
-  const [ipoEdit, setIpoEdit] = useState<{ ipo?: IpoApplication | null } | null>(null);
+  const [ipoEdit, setIpoEdit] = useState<{ ipo?: IpoApplication | null; preset?: Partial<IpoApplication> } | null>(null);
   const [importing, setImporting] = useState(false);
   const trades = ds.trades ?? [];
   const ipos = ds.ipo_applications ?? [];
@@ -136,12 +137,19 @@ export function TradingScreen() {
       {tab === "trades" && <Positional trades={trades.filter((t) => t.segment !== "intraday")} onOpen={openTrade} onAdd={() => addTrade("swing")} />}
       {tab === "holdings" && <Holdings />}
       {tab === "funds" && <Funds />}
-      {tab === "ipos" && <Ipos list={ipos} onOpen={(ipo) => setIpoEdit({ ipo })} onAdd={() => setIpoEdit({})} />}
+      {tab === "ipos" && (
+        <IpoTab
+          apps={ipos}
+          onAdd={(preset) => setIpoEdit({ preset })}
+          onEdit={(ipo) => setIpoEdit({ ipo })}
+          mine={<Ipos list={ipos} onOpen={(ipo) => setIpoEdit({ ipo })} onAdd={() => setIpoEdit({})} />}
+        />
+      )}
       <p className="mt-4 text-[12px] text-ink-3">
         Your trade journal and IPOs are a record only: they don&apos;t move money in your bank accounts. Profits shown are after the charges you enter.
       </p>
       <TradeSheet open={!!editing} trade={editing?.trade} preset={editing?.preset} onClose={() => setEditing(null)} />
-      <IpoSheet open={!!ipoEdit} ipo={ipoEdit?.ipo} onClose={() => setIpoEdit(null)} />
+      <IpoSheet open={!!ipoEdit} ipo={ipoEdit?.ipo} preset={ipoEdit?.preset} onClose={() => setIpoEdit(null)} />
       <ImportTradesSheet open={importing} onClose={() => setImporting(false)} />
     </>
   );
