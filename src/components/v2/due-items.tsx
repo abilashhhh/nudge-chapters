@@ -8,11 +8,14 @@ import { isPending, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
+import { billColors, holdingColors } from "@/lib/v2/card-skins";
 import { duePayments, sectionOf, type DueSection } from "@/lib/v2/due-month";
 import { Money } from "../money";
 import { Segmented } from "../ui/misc";
+import { ColourTile } from "./detail-pages";
 import { EventIcon } from "./entity-icon";
-import { AMOUNT_CLS, StatusText } from "./ui";
+import { CardStrip } from "./holding-list";
+import { AMOUNT_CLS, STATUS_WORD, StatusText } from "./ui";
 import { rowStatus } from "./upcoming";
 
 export type DueView = "list" | "cards" | "both" | "table";
@@ -87,6 +90,48 @@ function Rows({ items }: { items: FinEvent[] }) {
   );
 }
 
+/** What a payment's card says about where it belongs: its colours, a line under the name and one more fact. */
+function useTileFacts(e: FinEvent): { colors: [string, string]; sub: string; fact: string } {
+  const { ds } = useFinance();
+  const name = nameOf(e);
+  const nth = e.installment && e.installments ? `${e.installment} of ${e.installments}` : "";
+  if (e.chitId) return { colors: holdingColors(name, "chit"), sub: "Chit", fact: nth };
+  if (e.investmentId) return { colors: holdingColors(name, ds.investments.find((i) => i.id === e.investmentId)?.type ?? "other"), sub: "Monthly SIP", fact: "" };
+  const colors = billColors(`${ds.credit_cards.find((c) => c.id === e.cardId)?.issuer ?? ""} ${name}`.trim());
+  if (e.kind === "card_bill") return { colors, sub: "Credit card", fact: "" };
+  if (e.loanId) return { colors, sub: "Loan", fact: nth };
+  if (e.lendingId) return { colors, sub: "Borrowed", fact: "" };
+  return { colors, sub: e.category && e.category.toLowerCase() !== name.toLowerCase() ? e.category : "Bill", fact: "" };
+}
+
+/** One payment as a coloured card, like the fund and chit cards. */
+function DueTile({ e, index }: { e: FinEvent; index: number }) {
+  const { today } = useFinance();
+  const { colors, sub, fact } = useTileFacts(e);
+  const status = rowStatus(e, today);
+  const pending = isPending(e);
+  const estimate = e.estimated && pending;
+  const on = formatDate(e.date, "short");
+  return (
+    <ColourTile
+      colors={colors}
+      name={nameOf(e)}
+      sub={sub}
+      left={[`${pending ? "Pay by" : "Paid"} ${on}${estimate ? " · estimate" : ""}`, <Money key="v" value={pending ? e.remaining : e.paid || e.amount} decimals projected={estimate} className="on-tile" />]}
+      // The status sits by the amount, so the name keeps the whole top line on phones.
+      right={[
+        fact,
+        <span key="s" className="mt-0.5 inline-flex rounded-full bg-surface px-2 py-0.5 shadow-sm">
+          <StatusText status={status} className="text-[11.5px]" />
+        </span>,
+      ]}
+      ariaLabel={`${nameOf(e)}, ${on}, ${STATUS_WORD[status]}`}
+      onClick={() => open(e)}
+      index={index}
+    />
+  );
+}
+
 /** Every payment of the month in one section (or all of them, by section), each shown once per view. */
 export function DueItems({ month, section, view, monthName, onSection }: { month: Parameters<typeof duePayments>[0]; section: DueSection; view: DueView; monthName: string; onSection?: (s: DueSection) => void }) {
   const items = duePayments(month, section);
@@ -95,22 +140,11 @@ export function DueItems({ month, section, view, monthName, onSection }: { month
   return (
     <div className="flex flex-col gap-3">
       {view !== "list" && (
-        <ul className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-4" aria-label="Payments, as cards">
+        <CardStrip label="Payments, as cards">
           {items.map((e, i) => (
-            <li key={`${e.key}:${i}`}>
-              <button type="button" onClick={() => open(e)} className="flex h-full w-full flex-col gap-2 rounded-xl border border-line bg-surface p-3 text-left transition-colors hover:border-line-strong">
-                <span className="flex w-full items-center gap-2.5">
-                  <EventIcon e={e} size="sm" />
-                  <span className="line-clamp-2 min-w-0 text-[13.5px] font-medium leading-snug">{nameOf(e)}</span>
-                </span>
-                <span className="mt-auto">
-                  <Amount e={e} className="block text-[17px]" />
-                  <When e={e} />
-                </span>
-              </button>
-            </li>
+            <DueTile key={`${e.key}:${i}`} e={e} index={i} />
           ))}
-        </ul>
+        </CardStrip>
       )}
       {view !== "cards" &&
         (section !== "all" ? (

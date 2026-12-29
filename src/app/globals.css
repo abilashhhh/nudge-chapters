@@ -247,6 +247,11 @@ body {
   color: var(--future-on-inverse);
   text-decoration-color: color-mix(in oklab, var(--future-on-inverse) 60%, transparent);
 }
+/* Estimates on a coloured card: the pale violet, lightened to read on any colour. */
+.projected.on-tile {
+  color: color-mix(in oklab, var(--future-on-inverse) 60%, white);
+  text-decoration-color: currentColor;
+}
 
 /* Masked values */
 .masked {
