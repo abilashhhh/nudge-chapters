@@ -3,6 +3,8 @@
 @import "@fontsource-variable/hanken-grotesk";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Desktop sidebar collapsed to icons (see src/lib/sidebar.ts). */
+@custom-variant rail (&:where([data-sidebar="rail"], [data-sidebar="rail"] *));
 
 /*
   Nudge Chapters design tokens
@@ -166,6 +168,10 @@
   --focus: #a593ff;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
 }
+
+/* Width of the desktop sidebar; the page and full-width sheets start where it ends. */
+:root { --sidebar-w: 15rem; }
+:root[data-sidebar="rail"] { --sidebar-w: 4.5rem; }
 
 @theme inline {
   --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;

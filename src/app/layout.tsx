@@ -50,8 +50,8 @@ export const viewport: Viewport = {
 };
 
 // Runs before first paint: moves storage keys from the app's earlier name ("kosh…" → "nudge…") so
-// existing device data and sign-ins carry over, then applies the saved theme to avoid a flash.
-const themeScript = `try{var s=localStorage;for(var i=s.length-1;i>=0;i--){var k=s.key(i);if(k&&k.indexOf('kosh')===0){var n='nudge'+k.slice(4);if(s.getItem(n)===null)s.setItem(n,s.getItem(k));s.removeItem(k);}}var t=s.getItem('nudge:theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(e){}`;
+// existing device data and sign-ins carry over, then applies the saved theme and sidebar width to avoid a flash.
+const themeScript = `try{var s=localStorage;for(var i=s.length-1;i>=0;i--){var k=s.key(i);if(k&&k.indexOf('kosh')===0){var n='nudge'+k.slice(4);if(s.getItem(n)===null)s.setItem(n,s.getItem(k));s.removeItem(k);}}var t=s.getItem('nudge:theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;if(t=s.getItem('nudge:sidebar'),t==='rail')document.documentElement.dataset.sidebar=t;}catch(e){}`;
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

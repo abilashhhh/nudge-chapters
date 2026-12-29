@@ -25,17 +25,19 @@ export function Brand({
   tagline = false,
   className,
   taglineClassName,
+  textClassName,
 }: {
   size?: keyof typeof SIZES;
   tagline?: boolean;
   className?: string;
   taglineClassName?: string;
+  textClassName?: string;
 }) {
   const s = SIZES[size];
   return (
     <span className={cn("inline-flex min-w-0 items-center", s.gap, className)}>
       <BrandMark className={cn("shrink-0", s.mark)} />
-      <span className="min-w-0">
+      <span className={cn("min-w-0", textClassName)}>
         <span className={cn("display block truncate font-bold leading-none tracking-tight", s.text)}>{APP_NAME}</span>
         {tagline && <span className={cn("mt-1.5 block text-[13px] leading-snug text-ink-3", taglineClassName)}>{TAGLINE}</span>}
       </span>

@@ -2,7 +2,7 @@
 
 import { FixBalanceHost } from "../v2/fix-balance";
 import {
-  Bell, Eye, EyeOff, Home, LogOut, Moon, Plus, Search, Sun, 
+  Bell, Eye, EyeOff, Home, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Plus, Search, Sun, 
   TrendingUp, Wallet, Menu as MenuIcon, Receipt, CalendarCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/cn";
 import { APP_NAME, BMC_URL } from "@/lib/config";
 import { Brand } from "../brand";
 import { useFinance } from "@/lib/finance";
+import { useSidebar } from "@/lib/sidebar";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 
@@ -58,6 +59,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const masked = !!ds.profile.preferences?.maskValues;
   const critical = alerts.filter((a) => a.priority === "critical" || a.priority === "high").length;
   const ui = useUI();
+  const { collapsed, toggle: toggleSidebar } = useSidebar();
   const visual = ds.profile.preferences?.visual;
   useEffect(() => {
     const r = document.documentElement;
@@ -142,9 +144,9 @@ export function AppShell({ children }: { children: ReactNode }) {
     <AppLock>
     <div className="min-h-dvh overflow-x-clip">
       {/* Desktop sidebar */}
-      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-line bg-surface py-5 lg:flex">
-        <Link href="/" onClick={closeAllSheets} className="mb-5 shrink-0 px-6" aria-label={`${APP_NAME} home`}>
-          <Brand size="md" />
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] flex-col overflow-x-clip border-r border-line bg-surface py-5 transition-[width] duration-200 lg:flex">
+        <Link href="/" onClick={closeAllSheets} className="mb-5 flex shrink-0 pl-6 pr-2 rail:justify-center rail:px-0" aria-label={`${APP_NAME} home`}>
+          <Brand size="md" className="whitespace-nowrap" textClassName="rail:hidden" />
         </Link>
         {/* The list scrolls on short screens; the bottom links stay put. */}
         <nav ref={sideRef} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin]" aria-label="Main">
@@ -160,14 +162,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                 href={n.href}
                 onClick={closeAllSheets}
                 aria-current={active ? "page" : undefined}
+                title={collapsed ? n.label : undefined}
                 className={cn(
-                  "flex shrink-0 items-center gap-3 rounded-xl px-3 transition-colors",
+                  "flex min-h-[38px] shrink-0 items-center gap-3 whitespace-nowrap rounded-xl px-3 transition-colors rail:justify-center",
                   fullNav ? "py-1.5 text-[14px]" : "py-2 text-[14.5px]",
                   active ? "bg-inverse text-on-inverse" : "text-ink-2 hover:bg-surface-3/70 hover:text-ink",
                 )}
               >
-                <n.icon className="h-[18px] w-[18px]" aria-hidden />
-                {n.label}
+                <n.icon className="h-[18px] w-[18px] shrink-0" aria-hidden />
+                <span className="rail:sr-only">{n.label}</span>
               </Link>
             );
             return link;
@@ -177,15 +180,25 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="mx-3 mt-3 flex shrink-0 flex-col gap-0.5 border-t border-line pt-3">
           {BMC_URL && <SupportNavLink />}
-          <button type="button" onClick={signOut} className={cn("flex items-center gap-3 rounded-xl px-3 text-left text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink", fullNav ? "py-1.5" : "py-2")}>
-            <LogOut className="h-[18px] w-[18px]" aria-hidden />
-            {repo?.kind === "local" ? "Leave demo" : "Sign out"}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand sidebar" : undefined}
+            className={cn("flex min-h-[37px] items-center gap-3 whitespace-nowrap rounded-xl px-3 text-left text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink rail:justify-center", fullNav ? "py-1.5" : "py-2")}
+          >
+            {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px] shrink-0" aria-hidden /> : <PanelLeftClose className="h-[18px] w-[18px] shrink-0" aria-hidden />}
+            <span className="rail:sr-only">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
           </button>
-          <p className="truncate px-3 pt-2 text-[12px] text-ink-3">{repo?.kind === "local" ? "Stored on this device only" : repo?.userEmail}</p>
+          <button type="button" onClick={signOut} title={collapsed ? (repo?.kind === "local" ? "Leave demo" : "Sign out") : undefined} className={cn("flex min-h-[37px] items-center gap-3 whitespace-nowrap rounded-xl px-3 text-left text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink rail:justify-center", fullNav ? "py-1.5" : "py-2")}>
+            <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden />
+            <span className="rail:sr-only">{repo?.kind === "local" ? "Leave demo" : "Sign out"}</span>
+          </button>
+          <p className="truncate px-3 pt-2 text-[12px] text-ink-3 rail:hidden">{repo?.kind === "local" ? "Stored on this device only" : repo?.userEmail}</p>
         </div>
       </aside>
 
-      <div className="lg:pl-60">
+      <div className="transition-[padding] duration-200 lg:pl-[var(--sidebar-w)]">
         {/* Top bar */}
         <header className="no-print sticky top-0 z-20 border-b border-line/70 bg-paper/85 backdrop-blur-md">
           <div className="flex h-14 items-center gap-1 px-4 sm:gap-2 sm:px-6 lg:px-8">
