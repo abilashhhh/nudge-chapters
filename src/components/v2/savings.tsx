@@ -15,11 +15,12 @@ import { Button } from "../ui/button";
 import { NumberInput } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
-import { Cell2, DataTable, Details, type Column } from "./data-table";
+import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { ChitTile } from "./detail-pages";
 import { CardStrip, HoldingCards, HoldingList, TabTop, type SummaryItem } from "./holding-list";
-import { LIST_CARDS_BOTH, useView, ViewSwitch, WITH_TABLE } from "./view-choice";
 import { isProvident, providentFigures, sumProvident } from "@/lib/v2/epf";
+import { HoldingTable, plClass } from "./holding-table";
+import { useView, ViewSwitch } from "./view-choice";
 import { savingsSection } from "@/lib/v2/savings-section";
 import { EntityIcon } from "./entity-icon";
 import { refreshPrices, usePrices } from "../price-refresher";
@@ -85,7 +86,7 @@ function savingsFigures(list: InvestmentPosition[], ctx: MoneyContext): SummaryI
 function Funds({ list }: { list: InvestmentPosition[] }) {
   const { ctx } = useFinance();
   const [update, setUpdate] = useState(false);
-  const choice = useView("holdings", WITH_TABLE);
+  const choice = useView("holdings");
   const ui = useUI.getState();
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   if (!list.length)
@@ -112,48 +113,14 @@ function Funds({ list }: { list: InvestmentPosition[] }) {
             <span className="hidden sm:inline">Update value</span>
           </Button>
           <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: "mutual_fund" })}>
-            Add<span className="sr-only"> a fund</span>
+            <span className="max-sm:sr-only">Add</span><span className="sr-only"> a fund</span>
           </Button>
         </span>
       </TabTop>
       <div className="flex flex-col gap-3">
       {choice.cards && <HoldingCards label="Your mutual funds" list={sorted} />}
       {choice.list && <HoldingList label="Your mutual funds" groups={[{ id: "funds", rows: sorted.map((p) => ({ p, note: p.investment.sip_active && p.investment.sip_amount > 0 ? `SIP ${formatMoney(p.investment.sip_amount, ctx)}` : undefined })) }]} />}
-      {choice.table && <DataTable
-        look="list"
-        label="Mutual funds"
-        rows={sorted}
-        rowKey={(p) => p.investment.id}
-        columns={marketColumns(ctx, "Fund")}
-        details={(p) => {
-          const i = p.investment;
-          return (
-            <Details
-              items={[
-                ["Money put in", m(p.invested)],
-                [p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)} (${formatPct(p.gainPct)})`}</span>],
-                ["Monthly SIP", i.sip_active && i.sip_amount > 0 ? `${m(i.sip_amount)} · every ${i.sip_day ?? "month"}` : "–"],
-                ["Yearly return", p.xirr != null ? formatPct(p.xirr) : "Not enough history"],
-                ...priceDetails(p, m),
-                ["Last updated", i.value_as_of ? formatDate(i.value_as_of, "short") : "–"],
-              ]}
-              actions={
-                <>
-                  <Button size="sm" onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id, account_id: i.sip_account_id ?? undefined })}>
-                    Buy
-                  </Button>
-                  <Button size="sm" onClick={() => ui.openTx({ type: "invest_sell", investment_id: i.id })}>
-                    Sell
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => ui.openEditor("investment", i.id)}>
-                    Edit
-                  </Button>
-                </>
-              }
-            />
-          );
-        }}
-      />}
+      {choice.table && <HoldingTable label="Mutual funds, as a table" list={sorted} />}
       </div>
       {update && <UpdateValueSheet list={list} onClose={() => setUpdate(false)} />}
     </div>
@@ -236,7 +203,7 @@ function Chits() {
   const { positions, ctx } = useFinance();
   const ui = useUI.getState();
   const list = [...positions.chits.values()];
-  const choice = useView("chits", LIST_CARDS_BOTH, "cards");
+  const choice = useView("Chits", { fallback: "cards" });
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   if (!list.length)
     return (
@@ -273,13 +240,16 @@ function Chits() {
           ))}
         </CardStrip>
       )}
-      {choice.list && <DataTable
-        look="list"
+      {([...(choice.list ? ["list"] : []), ...(choice.table ? ["table"] : [])] as Look[]).map((look) => <DataTable
+        key={look}
+        look={look}
         label="Chits"
         rows={list}
         rowKey={(cp) => cp.chit.id}
         columns={[
           { key: "n", header: "Chit", cell: (cp) => <Cell2 icon={<EntityIcon kind="chit" name={cp.chit.name} />} main={cp.chit.name} sub={`${cp.summary.paidCount} of ${cp.chit.installments} paid`} /> },
+          { key: "mo", header: "Monthly", align: "right", wide: true, tableOnly: true, cell: (cp) => m(cp.chit.monthly_contribution) },
+          { key: "e", header: "Ends", align: "right", wide: true, tableOnly: true, cell: (cp) => formatDate(cp.endDate, "medium") },
           { key: "d", header: "Dividend", align: "right", wide: true, cell: (cp) => <span className="text-ok">{m(cp.summary.auctionSavings)}</span> },
           { key: "p", header: "Paid so far", align: "right", cell: (cp) => <span className="font-semibold">{m(cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0))}</span> },
         ]}
@@ -317,7 +287,7 @@ function Chits() {
             />
           );
         }}
-      />}
+      />)}
       </div>
     </div>
   );
@@ -332,7 +302,7 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   const pf = (p: InvestmentPosition) => providentFigures(p, ds.transactions, today);
   const market = section === "stocks";
-  const choice = useView(market ? "holdings" : section, market ? WITH_TABLE : LIST_CARDS_BOTH, section === "epf" ? "cards" : "list");
+  const choice = useView(market ? "holdings" : meta.table, { fallback: section === "epf" ? "cards" : "list" });
   const sorted = useMemo(() => [...list].sort((a, b) => b.valueBase - a.valueBase), [list]);
   if (!list.length)
     return (
@@ -369,25 +339,28 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
       <div className="flex flex-col gap-3">
       {choice.cards && <HoldingCards label={`Your ${meta.label}`} list={sorted} />}
       {market && choice.list && <HoldingList label="Your stocks" groups={[{ id: "stocks", rows: sorted.map((p) => ({ p })) }]} />}
-      {(market ? choice.table : choice.list) && <DataTable
-        look="list"
+      {market && choice.table && <HoldingTable label="Stocks, as a table" list={sorted} />}
+      {!market && ([...(choice.list ? ["list"] : []), ...(choice.table ? ["table"] : [])] as Look[]).map((look) => <DataTable
+        key={look}
+        look={look}
         label={meta.table}
         rows={sorted}
         rowKey={(p) => p.investment.id}
         columns={
-          section === "stocks"
-            ? marketColumns(ctx, "Stock")
-            : [
+          [
                 { key: "n", header: "Name", cell: (p) => <Cell2 icon={<EntityIcon kind="saving" name={p.investment.name} />} main={p.investment.name} sub={INVESTMENT_TYPE_LABEL[p.investment.type] ?? "Other"} /> },
-                { key: "i", header: "Put in", align: "right", wide: true, cell: (p) => <Money value={isProvident(p.investment.type) ? pf(p).putIn : p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
                 ...(section === "epf"
-                  ? ([
-                      { key: "o", header: "Taken out", align: "right", wide: true, cell: (p) => <Money value={pf(p).takenOut} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                      { key: "g", header: "Interest", align: "right", wide: true, cell: (p) => <Money value={p.gain} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                    ] as Column<InvestmentPosition>[])
-                  : []),
+                  ? [
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={isProvident(p.investment.type) ? pf(p).putIn : p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "o", header: "Taken out", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={pf(p).takenOut} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Interest", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                    ]
+                  : [
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Profit / loss", align: "right" as const, wide: true, tableOnly: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals sign currency={p.investment.currency} className={plClass(p.gain)} /> },
+                    ]),
                 { key: "v", header: "Value today", align: "right", cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
-              ]
+          ]
         }
         details={(p) => {
           const i = p.investment;
@@ -396,14 +369,13 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
             <Details
               items={[
                 ["Money put in", m(isProvident(i.type) ? pf(p).putIn : p.invested)],
-                ...(isProvident(i.type)
-                  ? ([
+                ...((isProvident(i.type)
+                  ? [
                       ["Taken out", m(pf(p).takenOut)],
-                      ["Interest", m(p.gain)],
+                      [p.gain < 0 ? "Below put in" : "Interest", m(p.gain)],
                       ...(pf(p).pension > 0 ? [["Pension part", m(pf(p).pension)]] : []),
-                    ] as [string, string][])
-                  : []),
-                ...(section === "stocks" ? ([[p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)} (${formatPct(p.gainPct)})`}</span>], ...priceDetails(p, m)] as [ReactNode, ReactNode][]) : []),
+                    ]
+                  : [[p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)}${p.invested > 0 ? ` (${formatPct(p.gainPct)})` : ""}`}</span>]]) as [string, ReactNode][]),
                 ["Last updated", i.value_as_of ? formatDate(i.value_as_of, "short") : "–"],
                 ...(retirement(i.type) ? ([["Goes in each month", monthly > 0 ? m(monthly) : "–"]] as [string, string][]) : []),
                 ...(i.institution ? ([["Where", i.institution]] as [string, string][]) : []),
@@ -426,98 +398,10 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
             />
           );
         }}
-      />}
+      />)}
       </div>
     </div>
   );
-}
-
-// ---------------------------------------------------------------------------
-
-/** Average buy price per unit (what you put in ÷ units held). */
-const boughtAt = (p: InvestmentPosition) => (p.units && p.units > 0 ? p.invested / p.units : null);
-const unitsText = (u: number) => `${u.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${u === 1 ? "unit" : "units"}`;
-
-/** Fund and stock tables: bought at, price now, invested, value today, profit or loss. */
-function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosition>[] {
-  const price = (n: number | null, cur: string) => (n != null ? formatMoney(n, { ...ctx, currency: cur }, { decimals: true }) : "–");
-  return [
-    {
-      key: "n",
-      header: title,
-      cell: (p) => {
-        const i = p.investment;
-        const sip = i.sip_active && i.sip_amount > 0 ? `SIP ${formatMoney(i.sip_amount, ctx)} a month` : null;
-        return (
-          <Cell2
-            icon={<EntityIcon kind={i.type === "mutual_fund" ? "fund" : "stock"} name={i.name} />}
-            main={i.name}
-            sub={
-              <>
-                {p.units != null && <span>{unitsText(p.units)}</span>}
-                {/* Prices are columns on wider screens; on phones they sit here. */}
-                {p.units != null && (
-                  <span className="sm:hidden">
-                    {" "}
-                    · {price(boughtAt(p), i.currency)} → {price(p.price, i.currency)}
-                  </span>
-                )}
-                {sip && <span className="block">{sip}</span>}
-              </>
-            }
-          />
-        );
-      },
-    },
-    { key: "b", header: "Bought at", align: "right", wide: true, cell: (p) => <span className="text-ink-2">{price(boughtAt(p), p.investment.currency)}</span> },
-    {
-      key: "c",
-      header: "Price now",
-      align: "right",
-      wide: true,
-      cell: (p) => (
-        <span className="block">
-          {price(p.price, p.investment.currency)}
-          {p.investment.value_as_of && <span className="block text-[11.5px] text-ink-3">{formatDate(p.investment.value_as_of, "short")}</span>}
-        </span>
-      ),
-    },
-    { key: "i", header: "Invested", align: "right", wide: true, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} /> },
-    { key: "v", header: "Current", align: "right", main: true, cell: (p) => (
-      <span className="block">
-        <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" />
-        {/* Profit is a column on wider screens. */}
-        <Money value={p.gain} sign currency={p.investment.currency} className={cn("block text-[11.5px] sm:hidden", plClass(p.gain))} />
-      </span>
-    ) },
-    {
-      key: "g",
-      header: "Profit / loss",
-      align: "right",
-      wide: true,
-      cell: (p) => (
-        <span className={cn("block", plClass(p.gain))}>
-          <Money value={p.gain} decimals sign currency={p.investment.currency} />
-          {p.invested > 0 && <span className="block text-[11.5px]">{formatPct(p.gainPct)}</span>}
-        </span>
-      ),
-    },
-  ];
-}
-
-/** Green for a profit, red for a loss. */
-function plClass(n: number) {
-  return n > 0 ? "text-ok" : n < 0 ? "text-danger" : "text-ink";
-}
-
-function priceDetails(p: InvestmentPosition, m: (n: number) => string): [string, string][] {
-  if (p.units == null) return [];
-  const b = boughtAt(p);
-  return [
-    ["Units", p.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })],
-    ["Bought at", b != null ? `${m(b)} each` : "–"],
-    ["Price now", p.price != null ? `${m(p.price)} each` : "–"],
-  ];
 }
 
 // ---------------------------------------------------------------------------
