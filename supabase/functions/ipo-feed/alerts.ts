@@ -1,5 +1,6 @@
 // Which IPO dates are worth telling someone about. Shared by the app's bell and the phone alerts sent by index.ts.
 import type { MarketIpo } from "./core.ts";
+import type { GmpSheet } from "./gmp.ts";
 
 export interface MyIpo { name: string; symbol?: string | null; status: string }
 
@@ -19,6 +20,18 @@ export function myApplication<T extends MyIpo>(i: MarketIpo, mine: T[]): T | nul
   if (bySymbol) return bySymbol;
   const name = plain(i.name);
   return mine.find((a) => !(sym && a.symbol) && name !== "" && plain(a.name) === name) ?? null;
+}
+
+/** This IPO's row in the premium table: same top price, and the same name (or one that only adds words at the end). */
+export function gmpFor(i: MarketIpo, sheet: GmpSheet) {
+  const mine = plain(i.name);
+  if (!mine || !i.priceMax) return null;
+  return (
+    sheet.rows.find((r) => {
+      const name = plain(r.name);
+      return r.price === i.priceMax && !!name && (name === mine || name.startsWith(`${mine} `) || mine.startsWith(`${name} `));
+    }) ?? null
+  );
 }
 
 const shift = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);

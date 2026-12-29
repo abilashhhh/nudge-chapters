@@ -1,4 +1,4 @@
-// Live IPO list (Markets → IPOs): matching it to your own applications, filtering, what-if profit and plain pointers.
+// Live IPO list (Markets → IPOs): matching it to your own applications, filtering, profit estimates and plain pointers.
 // Market data comes from the `ipo-feed` Edge Function; your applications stay in ipo_applications and are never
 // created or changed from market data without you pressing a button.
 
@@ -101,18 +101,13 @@ export function findIpos(list: LiveIpo[], q: IpoQuery, mine: IpoApplication[], t
     });
 }
 
-/** Your typed premiums with one added, changed or (null) removed. Ones for IPOs no longer in the list are dropped. */
-export function setPremium(all: Record<string, { v: number; on: string }>, id: string, v: number | null, today: string, listed: { id: string }[]) {
-  const keep = new Set(listed.map((i) => i.id));
-  const next = Object.fromEntries(Object.entries(all).filter(([k]) => k !== id && keep.has(k)));
-  if (v != null) next[id] = { v, on: today };
-  return next;
-}
+/** The premium to show: only one the source updated in the last day, so an old one never passes for today's. */
+export const freshGmp = (i: MarketIpo, now: number): number | null => (i.gmp != null && i.gmpAt && now - Date.parse(i.gmpAt) < 24 * 3600_000 ? i.gmp : null);
 
 /** What the broker and demat account usually take on one sale, together. Changeable inside an IPO. */
 export const USUAL_CHARGES = 20;
 
-/** Profit on one lot bought at the top price: real once it has listed, else from your typed premium. Null when it can't be worked out. */
+/** Profit on one lot bought at the top price: real once it has listed, else from the grey market premium. Null when it can't be worked out. */
 export function oneLot(i: MarketIpo, premium: number | null): (ProfitGuess & { real: boolean }) | null {
   if (!i.priceMax || !i.lotSize) return null;
   const real = i.listingPrice != null;

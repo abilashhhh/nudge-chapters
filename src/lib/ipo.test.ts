@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { needDetails, readIpo, type StoredIpo } from "../../supabase/functions/ipo-feed/core";
-import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, pointers, stageOf, type LiveIpo, oneLot, setPremium } from "./ipo";
+import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, pointers, stageOf, type LiveIpo, freshGmp, oneLot } from "./ipo";
 import { readCompany } from "../../supabase/functions/ipo-feed/company";
-import { ipoAlerts } from "../../supabase/functions/ipo-feed/alerts";
+import { gmpFor, ipoAlerts } from "../../supabase/functions/ipo-feed/alerts";
 import { needCompany } from "../../supabase/functions/ipo-feed/core";
+import { readGmp } from "../../supabase/functions/ipo-feed/gmp";
 import { assess } from "./ipo-company";
 import type { IpoApplication } from "./types";
 
@@ -109,10 +110,35 @@ describe("one lot in the list", () => {
   it("uses the real listing price once there is one", () => {
     expect(oneLot({ ...i, listingPrice: 90 }, 12)).toMatchObject({ gross: -1500, real: true });
   });
-  it("saves, clears and drops premiums for IPOs that left the list", () => {
-    const all = { a: { v: 5, on: "2026-05-01" }, gone: { v: 1, on: "2026-01-01" } };
-    expect(setPremium(all, "b", 7, "2026-05-02", [{ id: "a" }, { id: "b" }])).toEqual({ a: all.a, b: { v: 7, on: "2026-05-02" } });
-    expect(setPremium(all, "a", null, "2026-05-02", [{ id: "a" }])).toEqual({});
+});
+
+describe("grey market premium", () => {
+  const now = Date.parse("2026-12-29T09:00:00Z");
+  // The page's own markup, read 29 Dec 2026.
+  const page = (when = "29 Dec, 13:37", rows = "") => `<table><tr><th>Other</th></tr></table><p class="lead">GMP updated ${when} IST. 4 IPOs</p><div><table><thead><tr><th>IPO</th><th>Type</th><th>Status</th><th class="num">Price</th><th class="num">GMP</th><th class="num">Expected listing</th></tr></thead><tbody><tr><td class="name"><a href="/ipo/x">Conceptia Technologies</a></td><td>SME</td><td class="st"><i></i>Open</td><td class="num">₹81</td><td class="num">₹45 <span class="up">(+55.56%)</span></td><td class="num">₹126</td></tr><tr><td class="name">NDR InvIT Trust InvIT</td><td>Mainboard</td><td>Closed</td><td>₹145</td><td><span class="sub">–</span></td><td>–</td></tr>${rows}</tbody></table></div>`;
+  const cell = (name: string, price: string, gmp: string) => `<tr><td>${name}</td><td></td><td></td><td>${price}</td><td>${gmp}</td><td></td></tr>`;
+  it("reads the table and its time, with losses and blanks", () => {
+    const s = readGmp(page(undefined, cell("Fall &amp; Co", "₹1,130", "-₹3.50 (-0.3%)") + cell("Fall Two", "₹10", "₹-2")), now);
+    expect(s.at).toBe("2026-12-29T08:07:00.000Z");
+    expect(s.rows).toEqual([{ name: "Conceptia Technologies", price: 81, gmp: 45 }, { name: "NDR InvIT Trust InvIT", price: 145, gmp: null }, { name: "Fall & Co", price: 1130, gmp: -3.5 }, { name: "Fall Two", price: 10, gmp: -2 }]);
+    expect(readGmp(page("31 Dec, 13:37"), Date.parse("2027-01-01T03:00:00Z")).at).toBe("2026-12-31T08:07:00.000Z");
+  });
+  it("refuses a page it doesn't recognise", () => {
+    expect(() => readGmp("<html>Blocked</html>", now)).toThrow();
+    expect(() => readGmp(page().replace("<th class=\"num\">GMP</th>", "<th>Premium</th>"), now)).toThrow();
+  });
+  it("matches on name and price together", () => {
+    const s = readGmp(page(), now);
+    expect(gmpFor(live({ name: "Conceptia Technologies Limited", priceMax: 81 }), s)?.gmp).toBe(45);
+    expect(gmpFor(live({ name: "Conceptia Technologies", priceMax: 90 }), s)).toBeNull();
+    expect(gmpFor(live({ name: "NDR InvIT Trust", priceMax: 145 }), s)?.gmp).toBeNull();
+    expect(gmpFor(live({ name: "Conceptia Tech", priceMax: 81 }), s)).toBeNull();
+  });
+  it("never shows a day-old premium, and keeps it when Upstox is re-read", () => {
+    const i = live({ gmp: 45, gmpAt: "2026-12-29T08:07:00.000Z" });
+    expect(freshGmp(i, now)).toBe(45);
+    expect(freshGmp(i, now + 24 * 3600_000)).toBeNull();
+    expect(readIpo({ id: "a", name: "A IPO", status: "open" }, i)).toMatchObject({ gmp: 45 });
   });
 });
 

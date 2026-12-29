@@ -1,13 +1,13 @@
 "use client";
 
 /** Markets → IPOs: the live list (open, upcoming, recently closed) with the ones you applied for marked apart. */
-import { BadgeCheck, BellRing, CalendarClock, CircleCheck, CircleHelp, CircleX, ChevronDown, ExternalLink, Lock, Plus, RefreshCw, Rocket, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { BadgeCheck, BellRing, CalendarClock, CircleCheck, CircleHelp, CircleX, ChevronDown, ExternalLink, LayoutGrid, List as ListIcon, Lock, Plus, RefreshCw, Rocket, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { formatDate, relativeDays } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
-import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, oneLot, pointers, setPremium, stageOf, USUAL_CHARGES, type IpoQuery, type LiveIpo, type Stage } from "@/lib/ipo";
+import { findIpos, guessProfit, isFresh, minInvestment, minLots, myApplication, oneLot, freshGmp, pointers, stageOf, USUAL_CHARGES, type IpoQuery, type LiveIpo, type Stage } from "@/lib/ipo";
 import { liveIposAvailable, refreshIpos, useIpoFeed } from "@/lib/ipo-feed";
 import { assess, type CompanyFacts, type Verdict } from "@/lib/ipo-company";
 import { formatMoney, formatPct } from "@/lib/money";
@@ -27,7 +27,7 @@ const STAGE_LOOK: Record<Stage, { icon: typeof Lock; cls: string }> = {
   upcoming: { icon: CalendarClock, cls: "bg-warn-soft text-warn" },
   closed: { icon: Lock, cls: "bg-surface-3 text-ink-2" },
 };
-const chip = (on: boolean) => cn("h-9 shrink-0 rounded-full px-3.5 text-[13px] font-medium", on ? "bg-inverse text-on-inverse" : "bg-surface-3/70 text-ink-2 hover:text-ink");
+const chip = (on: boolean) => cn("h-9 shrink-0 rounded-full px-2.5 text-[12.5px] font-medium sm:px-3.5 sm:text-[13px]", on ? "bg-inverse text-on-inverse" : "bg-surface-3/70 text-ink-2 hover:text-ink");
 const readAt = (iso: string) => new Date(iso).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
 const xTimes = (n: number) => `${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}×`;
 
@@ -66,6 +66,46 @@ function SourceLine() {
   );
 }
 
+/** Where the premium comes from and when that site updated it. */
+function GmpSource() {
+  const at = useIpoFeed((s) => s.feed?.ipos.reduce<string | null>((m, i) => (i.gmpAt && (!m || i.gmpAt > m) ? i.gmpAt : m), null));
+  if (!at) return null;
+  return (
+    <span className="block">
+      GMP is unofficial, from <a href="https://gmpwala.in/" target="_blank" rel="noopener noreferrer" className="underline">GMPwala</a>, updated {readAt(at)}
+    </span>
+  );
+}
+
+// List or cards, remembered on this device.
+type Layout = "list" | "cards";
+const LAYOUT_KEY = "nudge:ipo-view";
+const listeners = new Set<() => void>();
+let layoutNow: Layout | null = null;
+function readLayout(): Layout {
+  if (layoutNow) return layoutNow;
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(LAYOUT_KEY);
+  } catch {
+    // Storage blocked: the choice lasts until the page is closed.
+  }
+  return (layoutNow = saved === "cards" ? "cards" : "list");
+}
+function saveLayout(v: Layout) {
+  layoutNow = v;
+  try {
+    localStorage.setItem(LAYOUT_KEY, v);
+  } catch {
+    // As above.
+  }
+  listeners.forEach((l) => l());
+}
+function subscribe(l: () => void) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+
 export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; mine: ReactNode; onAdd: (preset?: Partial<IpoApplication>) => void; onEdit: (a: IpoApplication) => void }) {
   const { today } = useFinance();
   const { feed, busy, failed } = useIpoFeed();
@@ -84,16 +124,15 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
   const view: View = picked ?? (list.length || !apps.length ? "open" : "mine");
   const count = (s: Stage) => list.filter((i) => stageOf(i, today) === s).length;
   const rows = view === "mine" ? [] : findIpos(list, { ...q, stage: view }, apps, today);
-  const yours = rows.filter((r) => r.app);
-  const others = rows.filter((r) => !r.app);
+  const layout = useSyncExternalStore(subscribe, readLayout, () => "list" as const);
   const current = openId ? list.find((i) => i.id === openId) ?? null : null;
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0" role="radiogroup" aria-label="Which IPOs">
+      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto sm:gap-1.5 px-4 sm:mx-0 sm:px-0" role="radiogroup" aria-label="Which IPOs">
         {(["open", "upcoming", "closed", "mine"] as const).map((v) => (
           <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => setView(v)} className={chip(view === v)}>
-            {v === "mine" ? "Mine" : STAGE_WORD[v]}
+            {v === "mine" ? "I applied" : STAGE_WORD[v]}
             <span className="num ml-1.5 opacity-70">{v === "mine" ? apps.length : list.length ? count(v) : ""}</span>
           </button>
         ))}
@@ -111,6 +150,7 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
               <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search IPOs" aria-label="Search IPOs, open or closed" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
             </div>
             <Button variant="secondary" className="h-11 w-11 px-0" aria-label={filtering ? "Hide filters" : "Filter and sort"} aria-expanded={filtering} onClick={() => setFiltering(!filtering)} icon={<SlidersHorizontal className="h-4 w-4" />} />
+            <Button variant="secondary" className="h-11 w-11 px-0" aria-label={layout === "cards" ? "Show as a list" : "Show as cards"} onClick={() => saveLayout(layout === "cards" ? "list" : "cards")} icon={layout === "cards" ? <ListIcon className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />} />
             {liveIposAvailable() && <Button variant="secondary" className="h-11 w-11 px-0" aria-label="IPO alerts" onClick={() => setAlertsOpen(true)} icon={<BellRing className="h-4 w-4" />} />}
           </div>
           {(filtering || q.type !== "all" || q.mine !== "all" || q.sort !== "date") && (
@@ -134,12 +174,11 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
             </div>
           )}
           {!rows.length && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">{q.text ? "No IPO matches that search." : `No ${view === "closed" ? "recently closed" : view} IPOs match.`}</p>}
-          {yours.length > 0 && <Group title="You applied" rows={yours} onOpen={setOpenId} />}
-          {others.length > 0 && <Group title={yours.length ? "Others" : null} rows={others} onOpen={setOpenId} />}
+          {rows.length > 0 && (layout === "cards" ? <Cards rows={rows} onOpen={setOpenId} /> : <List rows={rows} onOpen={setOpenId} />)}
           <div className="flex items-center justify-between gap-2">
             <p className="text-[12px] text-ink-3">
               <SourceLine />
-              {rows.length > 0 && <span className="block">Profit is for one lot before charges. GMP is unofficial and typed by you.</span>}
+              <GmpSource />
             </p>
             {liveIposAvailable() && (
               <Button variant="ghost" className="h-10 w-10 shrink-0 px-0" aria-label="Check for updates now" disabled={busy} onClick={() => void refreshIpos(true)} icon={<RefreshCw className={cn("h-4 w-4", busy && "animate-spin")} />} />
@@ -187,19 +226,35 @@ function NoList({ busy, configured, failed, onAdd }: { busy: boolean; configured
   return <EmptyState icon={TriangleAlert} title="Couldn't get the IPO list" body={failed ?? "The source sent nothing back."} action={<Button onClick={() => void refreshIpos(true)}>Try again</Button>} />;
 }
 
-function Group({ title, rows, onOpen }: { title: string | null; rows: { ipo: LiveIpo; app: IpoApplication | null }[]; onOpen: (id: string) => void }) {
+type Row = { ipo: LiveIpo; app: IpoApplication | null };
+
+function List({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
   return (
-    <section>
-      {title && <h2 className="mb-1.5 text-[13px] font-semibold text-ink-2">{title}</h2>}
-      <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
-        {rows.map(({ ipo, app }) => (
-          <li key={ipo.id} className="flex items-center gap-2 pr-3 sm:pr-4">
-            <IpoRow ipo={ipo} app={app} onOpen={() => onOpen(ipo.id)} />
+    <ul className="divide-y divide-line rounded-2xl border border-line bg-surface">
+      {rows.map(({ ipo, app }) => (
+        <li key={ipo.id}>
+          <button type="button" onClick={() => onOpen(ipo.id)} className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface-2 sm:px-4">
+            <Name ipo={ipo} app={app} />
             <OneLot ipo={ipo} />
-          </li>
-        ))}
-      </ul>
-    </section>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Cards({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
+  return (
+    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+      {rows.map(({ ipo, app }) => (
+        <li key={ipo.id}>
+          <button type="button" onClick={() => onOpen(ipo.id)} className="flex h-full w-full flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:bg-surface-2">
+            <Name ipo={ipo} app={app} />
+            <OneLot ipo={ipo} wide />
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -225,49 +280,20 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function IpoRow({ ipo, app, onOpen }: { ipo: LiveIpo; app: IpoApplication | null; onOpen: () => void }) {
+function Name({ ipo, app }: Row) {
   const { ctx, today } = useFinance();
   const stage = stageOf(ipo, today);
   const min = minInvestment(ipo);
   const bits = [whenLine(ipo, stage, today), stage !== "closed" && min != null && formatMoney(min, ctx), stage === "open" && ipo.subscription != null && `${xTimes(ipo.subscription)} subscribed`, ipo.type === "sme" && "SME"].filter(Boolean);
   return (
-    <button type="button" onClick={onOpen} className="min-w-0 flex-1 rounded-2xl px-3 py-3 text-left transition-colors hover:bg-surface-2 sm:px-4">
+    <span className="block min-w-0 flex-1">
       <span className="block text-[15px] font-semibold leading-snug">{ipo.name}</span>
       <span className="num mt-0.5 block text-[12.5px] text-ink-3">{bits.join(" · ")}</span>
       {app && <span className="mt-1.5 block"><MineTag app={app} /></span>}
-    </button>
+    </span>
   );
 }
 
-/** The premium you typed for this IPO, saved with your account. */
-function usePremium(id: string) {
-  const { ds, today } = useFinance();
-  const updatePrefs = useStore((s) => s.updatePrefs);
-  const all = ds.profile.preferences?.ipoPremiums ?? {};
-  const save = (v: number | null) => {
-    if (v !== (all[id]?.v ?? null)) void updatePrefs({ ipoPremiums: setPremium(all, id, v, today, useIpoFeed.getState().feed?.ipos ?? []) });
-  };
-  return { mine: all[id] ?? null, save };
-}
-
-/** A box for the premium. Estimates follow as you type; it is saved when you leave the box. */
-function PremiumInput({ id, text, onText, className, placeholder, label }: { id: string; text: string; onText: (t: string) => void; className?: string; placeholder: string; label: string }) {
-  const { save } = usePremium(id);
-  return (
-    <NumberInput
-      step="any"
-      // "text": the number pad on iPhones has no minus key.
-      inputMode="text"
-      value={text}
-      placeholder={placeholder}
-      aria-label={label}
-      className={className}
-      onChange={(e) => onText(e.target.value)}
-      onBlur={(e) => !e.target.validity.badInput && save(toNumber(e.target.value))}
-      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-    />
-  );
-}
 const toNumber = (t: string) => (t.trim() === "" || !Number.isFinite(Number(t)) ? null : Number(t));
 
 /** Real profit or loss: green or red, always with a sign and the word. */
@@ -283,38 +309,28 @@ function Result({ value, note }: { value: number; note?: string }) {
 
 const estimate = "border-b-2 border-dotted border-future font-semibold text-future-ink";
 
-/** In the list: the real profit or loss once listed, else your GMP and what one lot would make. */
-function OneLot({ ipo }: { ipo: LiveIpo }) {
+/** The real profit or loss on one lot once listed, else the estimate from today's grey market premium. */
+function OneLot({ ipo, wide }: { ipo: LiveIpo; wide?: boolean }) {
   const { ctx } = useFinance();
-  const { mine } = usePremium(ipo.id);
-  const [draft, setDraft] = useState<string | null>(null);
-  const saved = mine ? String(mine.v) : "";
-  const [seen, setSeen] = useState(saved);
-  // Changed inside the IPO or on another device: show that.
-  if (seen !== saved) {
-    setSeen(saved);
-    setDraft(null);
-  }
-  const text = draft ?? saved;
-  const p = oneLot(ipo, toNumber(text));
-  if (p?.real) return <span className="shrink-0 text-right"><Result value={p.gross} note={` ${formatPct(Math.abs(p.pct))}`} /></span>;
-  if (ipo.status === "listed") return <span className="w-24 shrink-0 text-right text-[12px] text-ink-3">Listing price not in yet</span>;
+  const gmp = useGmp(ipo);
+  const p = oneLot(ipo, gmp);
+  const box = cn("block shrink-0", wide ? "" : "text-right");
+  if (p?.real) return <span className={box}><Result value={p.gross} note={` ${formatPct(Math.abs(p.pct))}, 1 lot`} /></span>;
+  if (ipo.status === "listed") return <span className={cn(box, "text-[12px] text-ink-3")}>No listing price yet</span>;
   // Nothing to work out before the price is announced.
   if (!ipo.priceMax) return null;
   return (
-    <span className="flex shrink-0 flex-col items-end gap-1 sm:flex-row-reverse sm:items-center sm:gap-4">
-      <span className="num whitespace-nowrap text-[14px] sm:w-32 sm:text-right" aria-label="Estimated profit for one lot">
-        <span className="text-[12px] text-ink-3">{ipo.lotSize ? "1 lot " : "No lot size yet"}</span>
-        {p ? <span className={estimate}>{formatMoney(p.gross, ctx, { sign: true })}</span> : ipo.lotSize && <span className="text-ink-3">–</span>}
-      </span>
-      <label className="flex items-center gap-1.5 text-[12px] text-ink-3">
-        GMP
-        <span className="w-20">
-          <PremiumInput id={ipo.id} text={text} onText={setDraft} placeholder="₹" label={`Grey market premium for ${ipo.name}, rupees per share`} className="px-2.5 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
-        </span>
-      </label>
+    <span className={cn(box, "num")}>
+      {p && <span className={cn("text-[15px]", estimate)}>{formatMoney(p.gross, ctx, { sign: true })}</span>}
+      <span className="mt-0.5 block text-[12px] text-ink-3">{gmp == null ? "No GMP yet" : `GMP ${formatMoney(gmp, ctx, { decimals: !Number.isInteger(gmp) })}${p ? ", est. 1 lot" : ""}`}</span>
     </span>
   );
+}
+
+/** Today's premium, judged against when the list was last looked at. */
+function useGmp(ipo: LiveIpo): number | null {
+  const [now] = useState(() => Date.now());
+  return freshGmp(ipo, now);
 }
 
 // ---------------------------------------------------------------------------
@@ -569,8 +585,9 @@ function Yours({ ipo, app, stage, onAdd, onEdit }: { ipo: LiveIpo; app: IpoAppli
 function WhatIf({ ipo, app }: { ipo: LiveIpo; app: IpoApplication | null }) {
   const { ctx } = useFinance();
   const [lots, setLots] = useState("1");
-  const saved = usePremium(ipo.id).mine;
-  const [premium, setText] = useState(saved ? String(saved.v) : "");
+  const gmp = useGmp(ipo);
+  const [typed, setTyped] = useState<string | null>(null);
+  const premium = typed ?? (gmp == null ? "" : String(gmp));
   const price = app?.price ?? ipo.priceMax;
   const lot = ipo.lotSize ?? app?.lot_size ?? null;
   if (!price || !lot) return null;
@@ -582,7 +599,8 @@ function WhatIf({ ipo, app }: { ipo: LiveIpo; app: IpoApplication | null }) {
     <Box title="Estimated profit">
       <div className="grid grid-cols-2 gap-3">
         <Field label="GMP, ₹ per share">
-          <PremiumInput id={ipo.id} text={premium} onText={setText} placeholder="e.g. 12 or -5" label="GMP, rupees per share" />
+          {/* "text": the number pad on iPhones has no minus key. */}
+          <NumberInput step="any" inputMode="text" value={premium} onChange={(e) => setTyped(e.target.value)} placeholder="e.g. 12 or -5" />
         </Field>
         <Field label="Lots">
           <NumberInput min={1} step={1} value={lots} onChange={(e) => setLots(e.target.value)} />
@@ -595,7 +613,7 @@ function WhatIf({ ipo, app }: { ipo: LiveIpo; app: IpoApplication | null }) {
           <Est label="After charges" value={m(all.net)} />
         </div>
       )}
-      <p className="mt-2 text-[12px] text-ink-3">GMP is unofficial and typed by you{saved ? ` (${formatDate(saved.on, "short")})` : ""}. This is a guess: the real price can be very different, and you may not get shares.</p>
+      <p className="mt-2 text-[12px] text-ink-3">{gmp != null && ipo.gmpAt ? `GMP from GMPwala, ${readAt(ipo.gmpAt)}. ` : "No GMP found today, so type your own. "}It is unofficial: the real price can be very different, and you may not get shares.</p>
     </Box>
   );
 }
