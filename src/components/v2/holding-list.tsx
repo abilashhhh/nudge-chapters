@@ -11,6 +11,7 @@ import { averageCost } from "@/lib/v2/average-cost";
 import { Money } from "../money";
 import { HoldingTile, useHoldingSeries } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
+import { HoldingTable } from "./holding-table";
 import { useView, ViewSwitch } from "./view-choice";
 
 export interface SummaryItem {
@@ -135,6 +136,7 @@ export function HoldingsView({ groups, label, title }: { groups: HoldingGroup[];
       </div>
       {choice.cards && <HoldingCards list={all} label={label} />}
       {choice.list && <HoldingList groups={groups} label={label} />}
+      {choice.table && <HoldingTable label={`${label}, as a table`} list={all} />}
     </div>
   );
 }
