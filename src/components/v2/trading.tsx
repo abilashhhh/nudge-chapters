@@ -27,6 +27,8 @@ import { EntityIcon } from "./entity-icon";
 import { FundExplorer, focusFundSearch } from "./fund-explorer";
 import { IpoTab } from "./ipo";
 import { HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
+import { Cell2, DataTable, type Look } from "./data-table";
+import { useView, ViewSwitch } from "./view-choice";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
 import { V2PageHeader } from "./ui";
 
@@ -389,12 +391,44 @@ function TradeRows({ list, onOpen }: { list: Trade[]; onOpen: (t: Trade) => void
   );
 }
 
+/** Trades as cards or as a table; tap one to open it. */
+function TradeTable({ list, look, onOpen }: { list: Trade[]; look: Look; onOpen: (t: Trade) => void }) {
+  const { ctx } = useFinance();
+  const at = (n: number | null | undefined) => (n != null ? formatMoney(n, ctx, { decimals: true }) : "–");
+  return (
+    <DataTable
+      look={look}
+      label="Trades"
+      rows={list}
+      rowKey={(t) => t.id}
+      onRow={onOpen}
+      columns={[
+        { key: "s", header: "Stock", cell: (t) => <Cell2 icon={<EntityIcon kind="stock" name={t.name || t.symbol} />} main={t.symbol} sub={`${SEGMENT_LABEL[t.segment]}${t.side === "short" ? " · Short" : ""} · ${formatDate(tradeDay(t), "short")}`} /> },
+        { key: "q", header: "Quantity", align: "right", wide: true, cell: (t) => t.quantity.toLocaleString("en-IN") },
+        { key: "e", header: "Entry", align: "right", wide: true, cell: (t) => at(t.entry_price) },
+        { key: "x", header: "Exit", align: "right", wide: true, cell: (t) => at(t.exit_price) },
+        {
+          key: "p",
+          header: "Profit / loss",
+          align: "right",
+          main: true,
+          cell: (t) => {
+            const p = tradePnl(t);
+            return p == null ? <span className="text-warn">Open</span> : <span className={cn("font-semibold", plc(p))}>{formatMoney(p, ctx, { sign: true, decimals: true })}</span>;
+          },
+        },
+      ]}
+    />
+  );
+}
+
 /** Trades grouped by day with each day's total; search and winners / losers filters. */
 function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t: Trade) => void; day?: string | null; setDay?: (d: string | null) => void }) {
   const { ctx } = useFinance();
   const [f, setF] = useState<"all" | "win" | "loss" | "open">("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(20);
+  const choice = useView("Trades");
   const needle = q.trim().toLowerCase();
   const shown = trades
     .filter((t) => (f === "all" ? true : f === "open" ? isOpen(t) : f === "win" ? (tradePnl(t) ?? 0) > 0 : (tradePnl(t) ?? 0) < 0))
@@ -408,6 +442,7 @@ function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t:
     <section className="rounded-2xl border border-line bg-surface">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 sm:px-4">
         <h2 className="mr-auto text-[15px] font-semibold">Trades</h2>
+        <ViewSwitch choice={choice} />
         <div className="relative w-full sm:w-56">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search symbol or setup" aria-label="Search trades" className="h-9 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[13.5px] outline-none focus:border-future" />
@@ -427,7 +462,8 @@ function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t:
       </div>
       <div className="px-2 pb-2 sm:px-3">
         {keys.length === 0 && <p className="p-3 text-[13.5px] text-ink-3">Nothing here.</p>}
-        {keys.slice(0, limit).map((d) => {
+        {choice.cards && keys.length > 0 && <div className="pt-3"><TradeTable look="tiles" list={keys.slice(0, limit).flatMap((d) => groups.get(d)!)} onOpen={onOpen} /></div>}
+        {choice.list && keys.slice(0, limit).map((d) => {
           const list = groups.get(d)!;
           const net = list.reduce((s, t) => s + (tradePnl(t) ?? 0), 0);
           return (
@@ -440,6 +476,7 @@ function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t:
             </div>
           );
         })}
+        {choice.table && keys.length > 0 && <div className="pt-3"><TradeTable look="table" list={keys.slice(0, limit).flatMap((d) => groups.get(d)!)} onOpen={onOpen} /></div>}
         {keys.length > limit && (
           <Button variant="ghost" className="m-2" onClick={() => setLimit(limit + 20)}>
             Show more days ({keys.length - limit} left)
@@ -676,6 +713,7 @@ function stepOf(i: IpoApplication): number {
 
 function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: IpoApplication) => void; onAdd: () => void }) {
   const { ctx } = useFinance();
+  const choice = useView("My IPOs", { fallback: "cards" });
   if (!list.length)
     return <EmptyState icon={Rocket} title="No IPOs yet" body="Add the IPOs you apply for to track allotment, listing gains and what you booked." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>Add an IPO</Button>} />;
   const st = ipoStats(list);
@@ -691,7 +729,8 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
           { label: "Money blocked", value: <Money value={st.blocked} />, note: "Released if not allotted" },
         ]}
       />
-      <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+      <ViewSwitch choice={choice} className="self-end" />
+      {choice.cards && <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {sorted.map((i, k) => {
           const step = stepOf(i);
           const failed = i.status === "not_allotted" || i.status === "withdrawn";
@@ -749,7 +788,24 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
             </li>
           );
         })}
-      </ul>
+      </ul>}
+      {([...(choice.list ? ["list"] : []), ...(choice.table ? ["table"] : [])] as Look[]).map((look) => (
+        <DataTable
+          key={look}
+          look={look}
+          label="IPOs you applied for"
+          rows={sorted}
+          rowKey={(i) => i.id}
+          onRow={onOpen}
+          columns={[
+            { key: "n", header: "IPO", cell: (i) => <Cell2 icon={<EntityIcon kind="stock" name={i.name} />} main={i.name} sub={IPO_STATUS_LABEL[i.status]} /> },
+            { key: "d", header: "Applied", align: "right", wide: true, cell: (i) => formatDate(i.apply_date, "short") },
+            { key: "a", header: "Amount", align: "right", cell: (i) => <Money value={ipoApplied(i)} /> },
+            { key: "l", header: "Listed at", align: "right", wide: true, tableOnly: true, cell: (i) => (i.listing_price != null ? formatMoney(i.listing_price, ctx, { decimals: true }) : "–") },
+            { key: "g", header: "Profit / loss", align: "right", main: true, cell: (i) => { const g = ipoGain(i); return g == null ? "–" : <span className={cn("font-semibold", plc(g))}>{formatMoney(g, ctx, { sign: true })}</span>; } },
+          ]}
+        />
+      ))}
     </div>
   );
 }

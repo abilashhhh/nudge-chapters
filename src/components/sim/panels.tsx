@@ -13,6 +13,7 @@ import { Button } from "../ui/button";
 import { Field, Input, NumberInput, Select, Switch } from "../ui/form";
 import { EmptyState, Segmented } from "../ui/misc";
 import { ConfirmSheet } from "../ui/sheet";
+import { useView, ViewSwitch } from "../v2/view-choice";
 import { Box, Metric, Mono, inr, pct, plTone, price, signed, usePortfolio } from "./shared";
 
 const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", second: "2-digit" });
@@ -21,6 +22,7 @@ const when = (iso: string) => new Date(iso).toLocaleString("en-IN", { timeZone: 
 
 export function PortfolioTab({ open }: { open: (s: string) => void }) {
   const pf = usePortfolio();
+  const choice = useView("Paper trading holdings");
   const groups = [
     { id: "delivery", title: "Holdings", sub: "Delivery — kept until you sell." },
     { id: "intraday", title: "Intraday positions", sub: "Closed automatically at square-off time." },
@@ -35,14 +37,50 @@ export function PortfolioTab({ open }: { open: (s: string) => void }) {
         <Metric label="Unrealized P&L" value={signed(pf.unrealized, true)} tone={plTone(pf.unrealized)} note={pf.invested ? pct((pf.unrealized / pf.invested) * 100) : undefined} />
         <Metric label="Today's change" value={signed(pf.dayChange, true)} tone={plTone(pf.dayChange)} />
       </div>
+      <ViewSwitch choice={choice} className="self-end" />
       {groups.map((g) => {
         const rows = pf.holdings.filter((h) => h.product === g.id);
         if (!rows.length) return null;
         return (
           <Box key={g.id} title={g.title} sub={g.sub}>
-            {/* Table on wider screens, cards on phones. */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="num w-full text-[13px]">
+            {choice.cards && (
+              <ul className="mb-3 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {rows.map((h) => (
+                  <li key={h.symbol + h.product}>
+                    <button type="button" onClick={() => open(h.symbol)} className="flex h-full w-full flex-col gap-2 rounded-2xl border border-line p-3.5 text-left hover:bg-surface-2">
+                      <span className="flex items-center gap-3">
+                        <Mono name={h.name} symbol={h.symbol} />
+                        <span className="min-w-0 truncate text-[14px] font-medium">{ticker(h.symbol)}</span>
+                      </span>
+                      <span className="num text-[18px] font-semibold leading-tight">{inr(h.current)}</span>
+                      <span className="num flex flex-wrap justify-between gap-x-3 text-[12px] text-ink-3">
+                        <span>{h.qty} × {price(h.avg_price)} → {h.hasPrice ? price(h.ltp) : "–"}</span>
+                        <span className={plTone(h.unrealized)}>{signed(h.unrealized)} ({pct(h.unrealizedPct)})</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {choice.list && <ul className="-mx-2 flex flex-col">
+              {rows.map((h) => (
+                <li key={h.symbol + h.product}>
+                  <button type="button" onClick={() => open(h.symbol)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-surface-2">
+                    <Mono name={h.name} symbol={h.symbol} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[14px] font-medium">{ticker(h.symbol)}</span>
+                      <span className="num block truncate text-[12px] text-ink-3">{h.qty} × {price(h.avg_price)} → {h.hasPrice ? price(h.ltp) : "–"}</span>
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="num block text-[14px] font-semibold">{inr(h.current)}</span>
+                      <span className={cn("num block text-[12px]", plTone(h.unrealized))}>{signed(h.unrealized)} ({pct(h.unrealizedPct)})</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>}
+            {choice.table && <div className="mt-3 overflow-x-auto">
+              <table className="num w-full min-w-[760px] text-[13px]">
                 <thead className="text-left text-[11.5px] text-ink-3">
                   <tr className="border-b border-line">
                     <th className="py-2 font-medium">Stock</th>
@@ -80,24 +118,7 @@ export function PortfolioTab({ open }: { open: (s: string) => void }) {
                   ))}
                 </tbody>
               </table>
-            </div>
-            <ul className="-mx-2 flex flex-col md:hidden">
-              {rows.map((h) => (
-                <li key={h.symbol + h.product}>
-                  <button type="button" onClick={() => open(h.symbol)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-surface-2">
-                    <Mono name={h.name} symbol={h.symbol} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-medium">{ticker(h.symbol)}</span>
-                      <span className="num block truncate text-[12px] text-ink-3">{h.qty} × {price(h.avg_price)} → {h.hasPrice ? price(h.ltp) : "–"}</span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="num block text-[14px] font-semibold">{inr(h.current)}</span>
-                      <span className={cn("num block text-[12px]", plTone(h.unrealized))}>{signed(h.unrealized)} ({pct(h.unrealizedPct)})</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            </div>}
           </Box>
         );
       })}
