@@ -127,14 +127,13 @@ export function UpcomingPayments({ month, only, title = "Payments", seeAll = tru
           ))}
         </ul>
       )}
-      <div className="flex items-center justify-between border-t border-line px-4 py-2.5 sm:px-5">
-        <span className="text-[12.5px] text-ink-3">Tap one to mark it paid or see it</span>
-        {seeAll && (
+      {seeAll && (
+        <div className="flex justify-end border-t border-line px-4 py-2 sm:px-5">
           <Link href="/to-pay" className="inline-flex items-center gap-1 text-[13.5px] font-medium text-ink-2 hover:text-ink">
             See all <ArrowRight className="h-3.5 w-3.5" aria-hidden />
           </Link>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

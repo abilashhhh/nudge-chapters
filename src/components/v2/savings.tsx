@@ -1,6 +1,6 @@
 "use client";
 
-import { LineChart, PiggyBank, Plus, RefreshCw, Wallet } from "lucide-react";
+import { LineChart, Pencil, PiggyBank, Plus, RefreshCw, Wallet } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
@@ -16,10 +16,11 @@ import { NumberInput } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { Cell2, DataTable, Details, type Column } from "./data-table";
-import { HoldingTile } from "./detail-pages";
+import { ChitTile } from "./detail-pages";
+import { CardStrip, HoldingCards, HoldingList, TabTop, type SummaryItem } from "./holding-list";
+import { LIST_CARDS_BOTH, useView, ViewSwitch, WITH_TABLE } from "./view-choice";
 import { savingsSection } from "@/lib/v2/savings-section";
 import { EntityIcon } from "./entity-icon";
-import { useRouter } from "next/navigation";
 import { refreshPrices, usePrices } from "../price-refresher";
 import { priceItems } from "@/lib/prices";
 import { toast } from "sonner";
@@ -61,34 +62,29 @@ export function SavingsTabBody({ tab }: { tab: Tab }) {
       {tab === "funds" && <Funds list={invs.filter(isFund)} />}
       {tab === "chits" && <Chits />}
       {(tab === "stocks" || tab === "epf" || tab === "commodities" || tab === "other") && <Other list={invs.filter((p) => sectionOf(p) === tab)} section={tab} />}
-      {(tab === "funds" || tab === "stocks" || tab === "chits") && <LivePricesNote />}
-      <p className="mt-4 hidden text-[12.5px] text-ink-3 lg:block">
-        Stocks and mutual funds update with the latest NSE/BSE price and AMFI NAV when you open the app. Other savings are the values you type in.
-      </p>
+      {(tab === "funds" || tab === "stocks") && <LivePricesNote />}
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-/** Each holding as a tile: tap one to open its page (value history, purchases, edit). */
-function HoldingStrip({ ids, label }: { ids: string[]; label: string }) {
-  const router = useRouter();
-  if (!ids.length) return null;
-  return (
-    <section aria-label={label} className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-      {ids.map((id, i) => (
-        <div key={id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-          <HoldingTile id={id} index={i} onClick={() => router.push(`/my-money/holding?id=${id}`)} />
-        </div>
-      ))}
-    </section>
-  );
+/** Put in, value and profit for one tab. */
+function savingsFigures(list: InvestmentPosition[], ctx: MoneyContext): SummaryItem[] {
+  const inv = list.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
+  const val = list.reduce((s, p) => s + p.valueBase, 0);
+  const gain = val - inv;
+  return [
+    { label: "Put in", value: <Money value={inv} /> },
+    { label: "Value", value: <Money value={val} /> },
+    { label: gain >= 0 ? "Profit" : "Loss", value: <Money value={gain} sign />, tone: plClass(gain), note: inv > 0 ? formatPct((gain / inv) * 100) : undefined },
+  ];
 }
 
 function Funds({ list }: { list: InvestmentPosition[] }) {
   const { ctx } = useFinance();
   const [update, setUpdate] = useState(false);
+  const choice = useView("holdings", WITH_TABLE);
   const ui = useUI.getState();
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   if (!list.length)
@@ -104,21 +100,28 @@ function Funds({ list }: { list: InvestmentPosition[] }) {
         }
       />
     );
-  const tot = list.reduce((s, p) => ({ sip: s.sip + (p.investment.sip_active ? p.investment.sip_amount : 0), inv: s.inv + p.invested, val: s.val + p.valueBase }), { sip: 0, inv: 0, val: 0 });
+  const sorted = [...list].sort((a, b) => b.valueBase - a.valueBase);
   return (
     <div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        <Button size="sm" variant="primary" onClick={() => setUpdate(true)}>
-          Update value
-        </Button>
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: "mutual_fund" })}>
-          Add a fund
-        </Button>
-      </div>
-      <HoldingStrip label="Your mutual funds" ids={[...list].sort((a, b) => b.valueBase - a.valueBase).map((p) => p.investment.id)} />
-      <DataTable
+      <TabTop items={savingsFigures(list, ctx)}>
+        <ViewSwitch choice={choice} />
+        <span className="flex gap-2">
+          <Button size="sm" className="max-sm:px-2" aria-label="Update value" title="Update value" onClick={() => setUpdate(true)}>
+            <Pencil className="h-4 w-4 sm:hidden" aria-hidden />
+            <span className="hidden sm:inline">Update value</span>
+          </Button>
+          <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: "mutual_fund" })}>
+            Add<span className="sr-only"> a fund</span>
+          </Button>
+        </span>
+      </TabTop>
+      <div className="flex flex-col gap-3">
+      {choice.cards && <HoldingCards label="Your mutual funds" list={sorted} />}
+      {choice.list && <HoldingList label="Your mutual funds" groups={[{ id: "funds", rows: sorted.map((p) => ({ p, note: p.investment.sip_active && p.investment.sip_amount > 0 ? `SIP ${formatMoney(p.investment.sip_amount, ctx)}` : undefined })) }]} />}
+      {choice.table && <DataTable
+        look="list"
         label="Mutual funds"
-        rows={list}
+        rows={sorted}
         rowKey={(p) => p.investment.id}
         columns={marketColumns(ctx, "Fund")}
         details={(p) => {
@@ -149,8 +152,8 @@ function Funds({ list }: { list: InvestmentPosition[] }) {
             />
           );
         }}
-        footer={marketFooter(tot.inv, tot.val)}
-      />
+      />}
+      </div>
       {update && <UpdateValueSheet list={list} onClose={() => setUpdate(false)} />}
     </div>
   );
@@ -232,6 +235,7 @@ function Chits() {
   const { positions, ctx } = useFinance();
   const ui = useUI.getState();
   const list = [...positions.chits.values()];
+  const choice = useView("chits", LIST_CARDS_BOTH, "cards");
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   if (!list.length)
     return (
@@ -248,12 +252,28 @@ function Chits() {
     );
   return (
     <div>
-      <div className="mb-3">
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("chit")}>
-          Add a chit
+      <TabTop
+        items={[
+          { label: "Paid so far", value: <Money value={list.reduce((s, c) => s + c.summary.actualPaid + (c.summary.unrecordedEstimate || 0), 0)} /> },
+          { label: "Dividend", value: <Money value={list.reduce((s, c) => s + c.summary.auctionSavings, 0)} />, tone: "text-ok" },
+          { label: "Still to pay", value: <Money value={list.reduce((s, c) => s + c.summary.projectedRemainingEstimate, 0)} projected={list.some((c) => c.summary.tbdCount > 0)} /> },
+        ]}
+      >
+        <ViewSwitch choice={choice} />
+        <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("chit")}>
+          Add<span className="sr-only"> a chit</span>
         </Button>
-      </div>
-      <DataTable
+      </TabTop>
+      <div className="flex flex-col gap-3">
+      {choice.cards && (
+        <CardStrip label="Your chits, as cards">
+          {list.map((cp, i) => (
+            <ChitTile key={cp.chit.id} cp={cp} index={i} onClick={() => ui.openChitSheet(cp.chit.id)} />
+          ))}
+        </CardStrip>
+      )}
+      {choice.list && <DataTable
+        look="list"
         label="Chits"
         rows={list}
         rowKey={(cp) => cp.chit.id}
@@ -296,10 +316,8 @@ function Chits() {
             />
           );
         }}
-      />
-      <p className="mt-2 hidden text-[12.5px] text-ink-3 lg:block">
-        <span className="projected">Violet</span> amounts are estimates: future discounts depend on each month&apos;s auction.
-      </p>
+      />}
+      </div>
     </div>
   );
 }
@@ -311,6 +329,8 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
   const { ctx } = useFinance();
   const ui = useUI.getState();
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
+  const market = section === "stocks";
+  const choice = useView(market ? "holdings" : section, market ? WITH_TABLE : LIST_CARDS_BOTH, section === "epf" ? "cards" : "list");
   const sorted = useMemo(() => [...list].sort((a, b) => b.valueBase - a.valueBase), [list]);
   if (!list.length)
     return (
@@ -328,13 +348,17 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
   const retirement = (t: string) => t === "epf" || t === "ppf" || t === "nps";
   return (
     <div>
-      <div className="mb-3">
-        <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: meta.addType })}>
-          {section === "other" ? "Add savings" : `Add to ${meta.label}`}
+      <TabTop items={savingsFigures(list, ctx)}>
+        <ViewSwitch choice={choice} />
+        <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: meta.addType })}>
+          Add<span className="sr-only"> to {meta.label}</span>
         </Button>
-      </div>
-      {section === "stocks" && <HoldingStrip label="Your stocks" ids={sorted.map((p) => p.investment.id)} />}
-      <DataTable
+      </TabTop>
+      <div className="flex flex-col gap-3">
+      {choice.cards && <HoldingCards label={`Your ${meta.label}`} list={sorted} />}
+      {market && choice.list && <HoldingList label="Your stocks" groups={[{ id: "stocks", rows: sorted.map((p) => ({ p })) }]} />}
+      {(market ? choice.table : choice.list) && <DataTable
+        look="list"
         label={meta.table}
         rows={sorted}
         rowKey={(p) => p.investment.id}
@@ -343,6 +367,7 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
             ? marketColumns(ctx, "Stock")
             : [
                 { key: "n", header: "Name", cell: (p) => <Cell2 icon={<EntityIcon kind="saving" name={p.investment.name} />} main={p.investment.name} sub={INVESTMENT_TYPE_LABEL[p.investment.type] ?? "Other"} /> },
+                { key: "i", header: "Put in", align: "right", wide: true, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
                 { key: "v", header: "Value today", align: "right", cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
               ]
         }
@@ -371,15 +396,8 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
             />
           );
         }}
-        footer={
-          section === "stocks"
-            ? marketFooter(
-                list.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0),
-                list.reduce((s, p) => s + p.valueBase, 0),
-              )
-            : ["Total", <Money key="v" value={list.reduce((s, p) => s + p.valueBase, 0)} decimals className="font-bold" />]
-        }
-      />
+      />}
+      </div>
     </div>
   );
 }
@@ -434,12 +452,19 @@ function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosit
         </span>
       ),
     },
-    { key: "i", header: "Invested", align: "right", cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} /> },
-    { key: "v", header: "Current", align: "right", main: true, cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
+    { key: "i", header: "Invested", align: "right", wide: true, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} /> },
+    { key: "v", header: "Current", align: "right", main: true, cell: (p) => (
+      <span className="block">
+        <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" />
+        {/* Profit is a column on wider screens. */}
+        <Money value={p.gain} sign currency={p.investment.currency} className={cn("block text-[11.5px] sm:hidden", plClass(p.gain))} />
+      </span>
+    ) },
     {
       key: "g",
       header: "Profit / loss",
       align: "right",
+      wide: true,
       cell: (p) => (
         <span className={cn("block", plClass(p.gain))}>
           <Money value={p.gain} decimals sign currency={p.investment.currency} />
@@ -455,21 +480,6 @@ function plClass(n: number) {
   return n > 0 ? "text-ok" : n < 0 ? "text-danger" : "text-ink";
 }
 
-function marketFooter(invested: number, value: number): ReactNode[] {
-  const gain = value - invested;
-  return [
-    "Total",
-    null,
-    null,
-    <Money key="i" value={invested} decimals className="font-bold" />,
-    <Money key="v" value={value} decimals className="font-bold" />,
-    <span key="g" className={cn("block font-bold", plClass(gain))}>
-      <Money value={gain} decimals sign />
-      {invested > 0 && <span className="block text-[11.5px]">{formatPct((gain / invested) * 100)}</span>}
-    </span>,
-  ];
-}
-
 function priceDetails(p: InvestmentPosition, m: (n: number) => string): [string, string][] {
   if (p.units == null) return [];
   const b = boughtAt(p);
@@ -482,7 +492,7 @@ function priceDetails(p: InvestmentPosition, m: (n: number) => string): [string,
 
 // ---------------------------------------------------------------------------
 
-/** Small "Prices checked 4:21 pm ⟳" line at the bottom of the Mutual funds, Stocks and Chits tabs. */
+/** Small "Prices checked 4:21 pm ⟳" line at the bottom of the Mutual funds and Stocks tabs. */
 function LivePricesNote() {
   const ds = useStore((s) => s.ds);
   const kind = useStore((s) => s.repo?.kind);

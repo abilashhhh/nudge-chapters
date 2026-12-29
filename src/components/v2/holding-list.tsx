@@ -1,20 +1,21 @@
 "use client";
 
+import { Info } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { formatPct } from "@/lib/money";
 import { averageCost } from "@/lib/v2/average-cost";
 import { Money } from "../money";
-import { Segmented } from "../ui/misc";
 import { HoldingTile, useHoldingSeries } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
+import { useView, ViewSwitch } from "./view-choice";
 
 export interface SummaryItem {
   label: string;
-  /** Shorter label for phones, used with `oneLine`. */
+  /** Shorter label for phones. */
   short?: string;
   value: ReactNode;
   note?: ReactNode;
@@ -23,6 +24,8 @@ export interface SummaryItem {
   href?: string;
   /** The figure that matters most: shown on the dark panel. */
   dark?: boolean;
+  /** Tapping explains the figure: marked with a small "i" beside the label. */
+  info?: boolean;
 }
 
 /**
@@ -32,13 +35,13 @@ export interface SummaryItem {
 export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem[]; oneLine?: boolean; className?: string }) {
   return (
     <div className={cn("overflow-hidden rounded-xl border border-line bg-line", className)}>
-      <div className={cn("grid gap-px", items.length === 3 ? "grid-cols-3" : "grid-cols-2", items.length === 3 || items.length === 2 ? "" : items.length === 6 ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-4")}>
+      <div className={cn("grid gap-px", items.length === 3 ? "grid-cols-3" : items.length === 1 ? "grid-cols-1" : "grid-cols-2", items.length <= 3 ? "" : items.length === 6 ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-4")}>
         {items.map((i) => {
           const cls = cn("min-w-0 px-3 py-2 text-left", i.dark ? "bg-inverse text-on-inverse" : "bg-surface", oneLine && "flex min-h-10 items-center justify-between gap-2 sm:block");
           const body = (
             <>
               <span className={cn("block truncate text-[12px]", i.dark ? "opacity-75" : "text-ink-3")}>
-                {oneLine && i.short ? (
+                {i.short ? (
                   <>
                     <span className="sm:hidden">{i.short}</span>
                     <span className="hidden sm:inline">{i.label}</span>
@@ -46,6 +49,7 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
                 ) : (
                   i.label
                 )}
+                {i.info && <Info className="ml-1 inline h-3 w-3 align-[-1.5px]" aria-label="How it's worked out" />}
               </span>
               <span className={cn("flex min-w-0 items-baseline gap-x-2", oneLine ? "shrink-0 sm:shrink" : "h-6 flex-wrap overflow-hidden")}>
                 <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{i.value}</span>
@@ -72,6 +76,16 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
   );
 }
 
+/** The top of a tab: its own totals, then how to show the list and the add button. */
+export function TabTop({ items, children }: { items: SummaryItem[]; children: ReactNode }) {
+  return (
+    <div className="mb-3 flex flex-col gap-2 xl:flex-row xl:items-center xl:gap-3">
+      <SummaryStrip className="xl:min-w-0 xl:flex-1" items={items} />
+      <div className="flex flex-wrap items-center justify-between gap-2 xl:shrink-0">{children}</div>
+    </div>
+  );
+}
+
 const COLS = "lg:grid-cols-[minmax(0,1fr)_10.5rem_10rem_7rem_7rem_8.5rem]";
 const TYPE_TAG: Record<string, string> = { stock: "Stock", etf: "ETF", mutual_fund: "Mutual fund" };
 
@@ -82,46 +96,34 @@ export interface HoldingGroup {
   rows: { p: InvestmentPosition; note?: string }[];
 }
 
-type HoldingView = "list" | "cards" | "both";
-const VIEW_KEY = "nudge:holdings-view";
-const VIEWS: { id: HoldingView; label: string }[] = [
-  { id: "list", label: "List" },
-  { id: "cards", label: "Cards" },
-  { id: "both", label: "Both" },
-];
-const listeners = new Set<() => void>();
-let chosen: HoldingView | null = null;
-
-function readView(): HoldingView {
-  if (chosen) return chosen;
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(VIEW_KEY);
-  } catch {
-    // Storage blocked: the choice lasts until the page is closed.
-  }
-  return (chosen = VIEWS.find((v) => v.id === saved)?.id ?? "list");
+/** A row of cards you swipe on phones; a grid on wider screens. */
+export function CardStrip({ label, children }: { label: string; children: ReactNode[] }) {
+  return (
+    <section aria-label={label} className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+      {children.map((c, i) => (
+        <div key={i} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
+          {c}
+        </div>
+      ))}
+    </section>
+  );
 }
 
-function saveView(v: HoldingView) {
-  chosen = v;
-  try {
-    localStorage.setItem(VIEW_KEY, v);
-  } catch {
-    // As above.
-  }
-  listeners.forEach((l) => l());
-}
-
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => void listeners.delete(l);
+/** Each holding as a coloured card: tap one to open its page. */
+export function HoldingCards({ list, label }: { list: InvestmentPosition[]; label: string }) {
+  const router = useRouter();
+  return (
+    <CardStrip label={`${label}, as cards`}>
+      {list.map((p, i) => (
+        <HoldingTile key={p.investment.id} id={p.investment.id} index={i} onClick={() => router.push(`/my-money/holding?id=${p.investment.id}`)} />
+      ))}
+    </CardStrip>
+  );
 }
 
 /** What you own as a list, as cards, or both. The choice is shared by stocks and funds and kept on this device. */
 export function HoldingsView({ groups, label, title }: { groups: HoldingGroup[]; label: string; title: string }) {
-  const router = useRouter();
-  const view = useSyncExternalStore(subscribe, readView, () => "list" as const);
+  const choice = useView("holdings");
   const all = groups.flatMap((g) => g.rows.map((r) => r.p)).sort((a, b) => b.valueBase - a.valueBase);
   return (
     <div className="flex flex-col gap-3">
@@ -129,20 +131,10 @@ export function HoldingsView({ groups, label, title }: { groups: HoldingGroup[];
         <h2 className="min-w-0 text-[14px] font-semibold">
           {title}
         </h2>
-        <div role="group" aria-label="Show as" className="shrink-0">
-          <Segmented size="sm" value={view} onChange={saveView} options={VIEWS} />
-        </div>
+        <ViewSwitch choice={choice} />
       </div>
-      {view !== "list" && (
-        <section aria-label={`${label}, as cards`} className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-          {all.map((p, i) => (
-            <div key={p.investment.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-              <HoldingTile id={p.investment.id} index={i} onClick={() => router.push(`/my-money/holding?id=${p.investment.id}`)} />
-            </div>
-          ))}
-        </section>
-      )}
-      {view !== "cards" && <HoldingList groups={groups} label={label} />}
+      {choice.cards && <HoldingCards list={all} label={label} />}
+      {choice.list && <HoldingList groups={groups} label={label} />}
     </div>
   );
 }
