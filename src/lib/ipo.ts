@@ -2,12 +2,17 @@
 // Market data comes from the `ipo-feed` Edge Function; your applications stay in ipo_applications and are never
 // created or changed from market data without you pressing a button.
 
+import { myApplication } from "../../supabase/functions/ipo-feed/alerts";
+import type { CompanyFacts } from "../../supabase/functions/ipo-feed/company";
 import type { MarketIpo } from "../../supabase/functions/ipo-feed/core";
 import { diffDays } from "./dates";
 import type { IpoApplication } from "./types";
 
+export { ipoAlerts } from "../../supabase/functions/ipo-feed/alerts";
+export { myApplication };
 export type { MarketIpo };
-export type LiveIpo = MarketIpo & { checkedAt: string };
+/** `company` is missing until its figures have been looked up, null when the source has none. */
+export type LiveIpo = MarketIpo & { checkedAt: string; company?: CompanyFacts | null; companyAt?: string | null };
 
 export interface IpoFeed {
   configured: boolean;
@@ -30,26 +35,6 @@ export function stageOf(i: MarketIpo, today: string): Stage {
 
 /** "Live" only while the last good read is recent; otherwise it is a saved copy. */
 export const isFresh = (okAt: string | null, now: number) => !!okAt && now - Date.parse(okAt) < 65 * 60_000;
-
-// ---------------------------------------------------------------- yours or not
-
-const plain = (s: string) =>
-  s
-    .toLowerCase()
-    .replace(/&/g, " and ")
-    .replace(/[^a-z0-9 ]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w && !["ipo", "ltd", "limited", "the", "sme"].includes(w))
-    .join(" ");
-
-/** Your application for this IPO, matched on symbol, else on the exact company name (never on a partial one). */
-export function myApplication(i: MarketIpo, mine: IpoApplication[]): IpoApplication | null {
-  const sym = i.symbol?.toUpperCase();
-  const bySymbol = sym ? mine.find((a) => a.symbol?.toUpperCase() === sym) : undefined;
-  if (bySymbol) return bySymbol;
-  const name = plain(i.name);
-  return mine.find((a) => !(sym && a.symbol) && name !== "" && plain(a.name) === name) ?? null;
-}
 
 // ---------------------------------------------------------------- lots and money
 
@@ -114,6 +99,25 @@ export function findIpos(list: LiveIpo[], q: IpoQuery, mine: IpoApplication[], t
       const d = date(a) < date(b) ? -1 : date(a) > date(b) ? 1 : 0;
       return q.stage === "closed" ? -d : d;
     });
+}
+
+/** Your typed premiums with one added, changed or (null) removed. Ones for IPOs no longer in the list are dropped. */
+export function setPremium(all: Record<string, { v: number; on: string }>, id: string, v: number | null, today: string, listed: { id: string }[]) {
+  const keep = new Set(listed.map((i) => i.id));
+  const next = Object.fromEntries(Object.entries(all).filter(([k]) => k !== id && keep.has(k)));
+  if (v != null) next[id] = { v, on: today };
+  return next;
+}
+
+/** What the broker and demat account usually take on one sale, together. Changeable inside an IPO. */
+export const USUAL_CHARGES = 20;
+
+/** Profit on one lot bought at the top price: real once it has listed, else from your typed premium. Null when it can't be worked out. */
+export function oneLot(i: MarketIpo, premium: number | null): (ProfitGuess & { real: boolean }) | null {
+  if (!i.priceMax || !i.lotSize) return null;
+  const real = i.listingPrice != null;
+  const diff = i.listingPrice != null ? i.listingPrice - i.priceMax : premium;
+  return diff == null ? null : { ...guessProfit(i.priceMax, diff, i.lotSize, USUAL_CHARGES), real };
 }
 
 // ---------------------------------------------------------------- pointers

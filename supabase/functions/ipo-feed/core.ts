@@ -97,6 +97,15 @@ export interface StoredIpo {
   status: MarketStatus;
   checked_at: string;
   details_at: string | null;
+  company?: unknown;
+  company_at?: string | null;
+}
+
+/** Issues whose company figures to look up next: never-tried ones first, then any older than a day. */
+export function needCompany(rows: StoredIpo[], now: number, max = 12): StoredIpo[] {
+  const age = (r: StoredIpo) => (r.company_at ? now - Date.parse(r.company_at) : Infinity);
+  const recent = (r: StoredIpo) => r.status !== "listed" || now - Date.parse(r.data.closeDate ?? "") < 60 * 24 * 3600_000;
+  return rows.filter((r) => r.data.isin && recent(r) && age(r) > 24 * 3600_000).sort((a, b) => (age(a) === age(b) ? 0 : age(b) > age(a) ? 1 : -1)).slice(0, max);
 }
 
 const HOUR = 3600_000;
