@@ -11,6 +11,7 @@ import { formatMoney, formatPct } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
+import { billColors } from "@/lib/v2/card-skins";
 import { fromOldestDue, owedGrid, withDueDates } from "@/lib/v2/grids";
 import type { Account } from "@/lib/types";
 import { TxRow } from "../event-row";
@@ -26,6 +27,7 @@ import { StatusText, useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { AllMoney } from "./all-money";
 import { AccountVisual } from "./card-visual";
+import { ColourTile } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
 import { useRouter } from "next/navigation";
 import { SAVINGS_TABS, SavingsTabBody, useSavings } from "./savings";
@@ -226,11 +228,13 @@ function Owed() {
   const events = useRangeEvents(months);
   const data = useMemo(() => owedGrid(ds, positions, events, months, today, showApart), [ds, positions, events, months, today, showApart]);
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
+  // The card that's open, by person, so its page follows what you change there.
+  const [opened, setOpened] = useState<string | null>(null);
+  const person = groups.find((g) => g.key === opened);
   const choice = useView("People who owe me", { options: LIST_CARDS });
   const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
   const late = sum((g) => g.overdue);
   const ui = useUI.getState();
-  const STATUS = { active: "upcoming", completed: "paid", overdue: "late", written_off: "skipped" } as const;
 
   if (!groups.length) {
     return (
@@ -272,41 +276,37 @@ function Owed() {
           ]}
         />
       )}
-      <DataTable
-        key={showApart ? "apart" : "counted"}
-        look={choice.cards ? "tiles" : "list"}
-        label={showApart ? "Tracked separately" : "People who owe me"}
-        rows={groups}
-        rowKey={(g) => g.key}
-        columns={[
-          {
-            key: "p",
-            header: "Person",
-            cell: (g) => (
-              <Cell2
-                icon={<EntityIcon kind="person" name={g.person} />}
-                main={g.person}
-                sub={
-                  g.cardRisk ? (
-                    <span className="inline-flex items-center gap-1 text-warn">
-                      <AlertTriangle className="h-3 w-3" aria-hidden /> You pay first
-                    </span>
-                  ) : g.undated ? (
-                    <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-ink-3">
-                      <CalendarOff className="h-3.5 w-3.5" aria-hidden /> No due date
-                    </span>
-                  ) : (
-                    <StatusText status={STATUS[g.status]} incoming className="text-[11.5px]" />
-                  )
-                }
-              />
-            ),
-          },
-          { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
-          { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
-        ]}
-        details={(g) => <OwedDetails g={g} separate={showApart} onRepay={() => setRepay(g)} />}
-      />
+      {choice.cards ? (
+        <CardStrip label={showApart ? "Tracked separately, as cards" : "People who owe me, as cards"}>
+          {groups.map((g, i) => (
+            <PersonTile key={g.key} g={g} index={i} onClick={() => setOpened(g.key)} />
+          ))}
+        </CardStrip>
+      ) : (
+        <DataTable
+          key={showApart ? "apart" : "counted"}
+          look="list"
+          label={showApart ? "Tracked separately" : "People who owe me"}
+          rows={groups}
+          rowKey={(g) => g.key}
+          columns={[
+            {
+              key: "p",
+              header: "Person",
+              cell: (g) => (
+                <Cell2
+                  icon={<EntityIcon kind="person" name={g.person} />}
+                  main={g.person}
+                  sub={<OwedStatus g={g} />}
+                />
+              ),
+            },
+            { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
+            { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
+          ]}
+          details={(g) => <OwedDetails g={g} separate={showApart} onRepay={() => setRepay(g)} />}
+        />
+      )}
       {choice.table && (
         <section aria-label="When they should pay back" className="mt-6">
           <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
@@ -328,8 +328,67 @@ function Owed() {
           />
         </section>
       )}
+      {person && (
+        <Sheet open onClose={() => setOpened(null)} title={person.person}>
+          <OwedDetails g={person} separate={showApart} onRepay={() => setRepay(person)} />
+        </Sheet>
+      )}
       {repay && <RepaySheet g={repay} onClose={() => setRepay(null)} />}
     </div>
+  );
+}
+
+const OWED_STATUS = { active: "upcoming", completed: "paid", overdue: "late", written_off: "skipped" } as const;
+
+/** "Not received", "No due date"… for one person. */
+function OwedStatus({ g }: { g: ReimbursementGroup & { undated: boolean } }) {
+  if (g.cardRisk)
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11.5px] font-medium text-warn">
+        <AlertTriangle className="h-3.5 w-3.5" aria-hidden /> You pay first
+      </span>
+    );
+  if (g.undated)
+    return (
+      <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11.5px] font-medium text-ink-3">
+        <CalendarOff className="h-3.5 w-3.5" aria-hidden /> No due date
+      </span>
+    );
+  return <StatusText status={OWED_STATUS[g.status]} incoming className="text-[11.5px]" />;
+}
+
+/** One person as a coloured card, like the fund and chit cards: what's left, and how much has come back. */
+function PersonTile({ g, onClick, index }: { g: ReimbursementGroup & { undated: boolean }; onClick: () => void; index: number }) {
+  const { ctx, ds } = useFinance();
+  const hidden = !!ds.profile.preferences?.maskValues;
+  const done = g.outstanding <= 0.5;
+  return (
+    <ColourTile
+      colors={billColors(g.person)}
+      name={g.person}
+      sub={g.description}
+      middle={
+        <>
+          <span className="block h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
+            <span className="block h-full rounded-full bg-[#86efac]" style={{ width: `${Math.min(100, (g.received / Math.max(1, g.total)) * 100)}%` }} />
+          </span>
+          <span className="num mt-1.5 flex justify-between gap-2 text-[11.5px] opacity-80">
+            <span>Got back <Money value={g.received} /></span>
+            <span>of <Money value={g.total} /></span>
+          </span>
+        </>
+      }
+      left={["Still to get", <Money key="m" value={g.outstanding} decimals />]}
+      right={[
+        g.next ? `Next ${formatDate(g.next.date, "short")}` : "",
+        <span key="s" className="mt-0.5 inline-flex rounded-full bg-surface px-2 py-0.5 shadow-sm">
+          <OwedStatus g={g} />
+        </span>,
+      ]}
+      ariaLabel={`${g.person}: ${done ? "all received" : hidden ? "amount hidden" : `${formatMoney(g.outstanding, ctx)} still to get`}`}
+      onClick={onClick}
+      index={index}
+    />
   );
 }
 
