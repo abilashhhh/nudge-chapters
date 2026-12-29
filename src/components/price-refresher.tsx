@@ -8,6 +8,7 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { getSupabase } from "@/lib/data/supabase";
+import { refreshIpos } from "@/lib/ipo-feed";
 import { missingUnits, newCodes, priceItems, priceKind, priceUpdates, unitsAt, type PriceResult } from "@/lib/prices";
 import { useStore } from "@/lib/store";
 
@@ -112,7 +113,10 @@ export function PriceRefresher() {
   const repoKind = useStore((s) => s.repo?.kind);
   useEffect(() => {
     if (status !== "ready" || repoKind !== "supabase") return;
-    const run = () => void refreshPrices().catch(() => undefined).then(() => fillMissingUnits());
+    const run = () => {
+      void refreshPrices().catch(() => undefined).then(() => fillMissingUnits());
+      void refreshIpos();
+    };
     run();
     const onVis = () => {
       if (document.visibilityState === "visible") run();
