@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { buildDemoDataset } from "../data/demo";
 import { computePositions } from "../engine/ledger";
 import { monthMetrics } from "../engine/metrics";
-import { cardForMonth, dueFigures, leftInMonth, openingMonth, pickableMonths, type MonthBill } from "./due-month";
+import { isPending } from "../engine/events";
+import { cardForMonth, dueFigures, duePayments, leftInMonth, openingMonth, pickableMonths, type MonthBill } from "./due-month";
 
 const TODAY = "2026-12-29";
 const rs = (n: number) => `₹${n}`;
@@ -61,6 +62,16 @@ describe("dueFigures", () => {
       for (const k of ["left", "count", "paid", "late", "lateCount"] as const) expect(each.reduce((s, x) => s + x[k], 0)).toBeCloseTo(all[k], 1);
     });
   }
+  it("lists each payment once, adding up to what's still to pay, with paid ones last", () => {
+    const m = monthMetrics(ds, positions, TODAY, undefined, "2026-12-01");
+    for (const p of ["all", ...parts] as const) {
+      const list = duePayments(m, p);
+      expect(new Set(list).size).toBe(list.length);
+      expect(list.filter(isPending).reduce((s, e) => s + e.remaining, 0)).toBeCloseTo(dueFigures(m, p).left, 1);
+      const firstPaid = list.findIndex((e) => !isPending(e));
+      if (firstPaid >= 0) expect(list.slice(firstPaid).some(isPending)).toBe(false);
+    }
+  });
   it("counts only card bills under Credit cards", () => {
     const m = monthMetrics(ds, positions, TODAY, undefined, "2027-01-01");
     const bills = m.unpaid.filter((e) => e.kind === "card_bill");

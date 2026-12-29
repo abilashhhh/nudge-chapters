@@ -444,7 +444,7 @@ export interface Preferences {
   gridView?: "table" | "list";
   gridAhead?: 3 | 6 | 12;
   /** Each list's look ("list" or "tiles"), by list name. Kept until you change it. */
-  listViews?: Record<string, "list" | "tiles">;
+  listViews?: Record<string, "list" | "tiles" | "cards" | "both" | "table">;
   /** Calendar: which kind of payments it shows. */
   calendarFilter?: string;
   /** Daily Rhythm: first day of the week in calendars (1 = Monday, 0 = Sunday). Missing = Monday. */

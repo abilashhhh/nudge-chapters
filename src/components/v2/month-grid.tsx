@@ -69,11 +69,12 @@ function usePhone(): boolean {
  * Months shown: the current month + the next 3 / 6 / 12, shifted by Earlier / Later. One month at a time (the
  * list view) also covers `include`, the month picked at the top of the screen.
  */
-export function useGridMonths(include?: string): string[] {
+export function useGridMonths(include?: string, as?: "list" | "table"): string[] {
   const { today } = useFinance();
   const { offset } = useGridRange();
   const ahead: Ahead = useStore((s) => s.ds?.profile.preferences?.gridAhead) ?? 6;
-  const { view } = useGridPrefs(usePhone());
+  const saved = useGridPrefs(usePhone()).view;
+  const view = as ?? saved;
   const base = monthRange(addMonths(startOfMonth(today), offset), ahead + 1);
   return !include || view !== "list" || base.includes(include) ? base : [...base, include].sort();
 }
@@ -183,16 +184,18 @@ export interface MonthGridProps {
   incoming?: boolean;
   /** The month picked at the top of the screen: the list shows it (without its own month buttons), the table marks it. */
   month?: string;
+  /** The page has its own switch: show just this look, with only the controls that look needs. */
+  as?: "list" | "table";
   /** A short line under the table (rules that keep totals honest). */
   footnote?: ReactNode;
 }
 
-export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", openGroups, oldestFirst, onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, month, footnote }: MonthGridProps) {
+export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", openGroups, oldestFirst, onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, month, as, footnote }: MonthGridProps) {
   const { today, ctx } = useFinance();
   const range = useGridRange();
   const phone = usePhone();
   const gp = useGridPrefs(phone);
-  const view = gp.view;
+  const view = as ?? gp.view;
   const cur = monthKey(today);
   const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries((openGroups ?? []).map((id) => [id, true])));
   const [peek, setPeek] = useState<{ g: GridGroup; m: string } | null>(null);
@@ -237,7 +240,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
     }
   };
 
-  const controls = (
+  const controls = as === "list" || (as && !data.groups.length) ? null : (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {!(month && view === "list") && <div className="flex items-center rounded-xl border border-line bg-surface">
         <button type="button" aria-label="Earlier months" onClick={() => range.setOffset(range.offset - 3)} className="inline-flex h-9 items-center gap-1 rounded-l-xl px-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-3">
@@ -265,7 +268,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
         />
       )}
       <div className="ml-auto flex items-center gap-1">
-        <div className="inline-flex rounded-xl bg-surface-3 p-1" role="radiogroup" aria-label="Show as">
+        {!as && <div className="inline-flex rounded-xl bg-surface-3 p-1" role="radiogroup" aria-label="Show as">
           {(
             [
               ["list", "Month", List],
@@ -284,7 +287,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
               {label}
             </button>
           ))}
-        </div>
+        </div>}
         <button type="button" aria-label="Download Excel" title="Download Excel" onClick={exportExcel} disabled={!data.groups.length} className="inline-flex h-9 items-center gap-1 rounded-xl px-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-3 disabled:opacity-50">
           <Download className="h-4 w-4" aria-hidden />
           <span className="hidden sm:inline">Excel</span>
@@ -347,7 +350,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
             </button>
           ))}
         </div>}
-        {grandLabel && data.groups.length > 1 && (
+        {grandLabel && !as && data.groups.length > 1 && (
           <div className="mb-2 flex items-center justify-between rounded-xl bg-inverse px-4 py-2 text-on-inverse">
             <span className="text-[14px] font-semibold">
               {grandLabel} · {monthLabel(lm)}
@@ -440,7 +443,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
               ))}
             </div>
           )}
-          {nothing.length > 0 && withAmount.length > 0 && !monthAdd && (
+          {nothing.length > 0 && withAmount.length > 0 && !monthAdd && !as && (
             <p className="hidden px-1 text-[12.5px] text-ink-3 lg:block">
               Nothing in {monthLabel(lm)}: {nothing.map((g) => g.label).join(", ")}
             </p>
