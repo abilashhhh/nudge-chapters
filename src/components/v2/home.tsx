@@ -117,10 +117,11 @@ export function V2Home() {
             label: isCurrent ? "To pay this month" : `To pay in ${formatMonthLong(monthKey(sel)).split(" ")[0]}`,
             href: "/to-pay",
             value: <Money value={month.period === "past" ? month.committedPaid : month.unpaidAmount} projected={est} />,
-            note: month.overdue.length ? <span className="text-danger">{month.overdue.length} late</span> : `${month.unpaid.length} payment${month.unpaid.length === 1 ? "" : "s"}`,
+            note: month.overdue.length ? <span className="text-danger">{month.overdue.length} late</span> : undefined,
           },
           {
             label: freeLabel,
+            short: isCurrent ? "Free to spend" : undefined,
             dark: true,
             value: (
               <Money
@@ -129,7 +130,7 @@ export function V2Home() {
                 className={cn("text-inherit", month.spendable < 0 && month.period !== "past" && "text-[#ff8a80]")}
               />
             ),
-            note: "How it's worked out",
+            info: true,
             onClick: () =>
               explain({
                 title: freeLabel,
@@ -147,9 +148,7 @@ export function V2Home() {
                 <span className={change >= 0 ? "text-ok" : "text-danger"}>
                   {change >= 0 ? "▲" : "▼"} {formatMoney(Math.abs(change), ctx)} vs last month
                 </span>
-              ) : (
-                "What you have − what you owe"
-              ),
+              ) : undefined,
           },
         ]}
       />

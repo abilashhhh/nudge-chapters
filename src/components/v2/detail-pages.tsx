@@ -30,6 +30,7 @@ import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
 import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section";
 import { v2Crumbs } from "@/lib/v2/routes";
+import type { ChitPosition } from "@/lib/engine/ledger";
 import { averageCost } from "@/lib/v2/average-cost";
 import { CardActions, cardDatesLabel } from "./card-actions";
 
@@ -495,6 +496,74 @@ function CostTrack({ cost, now, fmt }: { cost: number; now: number; fmt: (n: num
   );
 }
 
+/** The coloured card used for funds, stocks, EPF and chits. */
+export function ColourTile({ colors: [a, b], name, sub, pill, middle, left, right, ariaLabel, onClick, index = 0 }: { colors: [string, string]; name: string; sub: string; pill?: ReactNode; middle?: ReactNode; left: [string, ReactNode]; right?: [string, ReactNode]; ariaLabel: string; onClick?: () => void; index?: number }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="credit-card anim-rise group relative isolate flex h-full w-full flex-col justify-between gap-3 overflow-hidden rounded-[18px] p-4 text-left text-white shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_0_0_1px_rgba(255,255,255,0.1)]"
+      style={{ background: `linear-gradient(140deg, ${a} 0%, ${b} 100%)`, animationDelay: `${index * 70}ms` }}
+      aria-label={ariaLabel}
+    >
+      <span className="credit-card-sheen pointer-events-none absolute inset-0" aria-hidden />
+      <span className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-white/[0.07]" aria-hidden />
+      <span className="relative flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-white/15 text-[12px] font-bold ring-1 ring-inset ring-white/25 backdrop-blur-sm">{initials(name)}</span>
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{name}</span>
+          <span className="block truncate text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-75">{sub}</span>
+        </span>
+        {pill}
+      </span>
+      {middle && <span className="relative block">{middle}</span>}
+      <span className="relative flex items-end justify-between gap-2">
+        <span>
+          <span className="block text-[10px] uppercase tracking-wider opacity-75">{left[0]}</span>
+          <span className="num block text-[20px] font-semibold leading-tight">{left[1]}</span>
+        </span>
+        {right && (
+          <span className="text-right text-[12px]">
+            <span className="block opacity-75">{right[0]}</span>
+            <span className="num block font-semibold">{right[1]}</span>
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}
+
+/** A chit as a coloured card: how many installments are paid, what's gone in and the dividend so far. */
+export function ChitTile({ cp, onClick, index }: { cp: ChitPosition; onClick?: () => void; index?: number }) {
+  const { ctx } = useFinance();
+  const { chit: c, summary: s } = cp;
+  const paid = s.actualPaid + (s.unrecordedEstimate || 0);
+  return (
+    <ColourTile
+      colors={holdingColors(c.name, "chit")}
+      name={c.name}
+      sub={`Chit${c.provider ? ` · ${c.provider}` : ""}`}
+      pill={<span className="num shrink-0 rounded-full bg-black/25 px-2 py-0.5 text-[12px] font-semibold">{s.paidCount} of {c.installments} paid</span>}
+      middle={
+        <>
+          <span className="block h-1.5 overflow-hidden rounded-full bg-white/20" aria-hidden>
+            <span className="block h-full rounded-full bg-[#86efac]" style={{ width: `${Math.min(100, (s.paidCount / Math.max(1, c.installments)) * 100)}%` }} />
+          </span>
+          <span className="mt-1.5 flex justify-between gap-2 text-[11.5px] opacity-80">
+            <span className="num">{formatMoney(c.chit_value, ctx)} chit</span>
+            <span>Ends {formatDate(cp.endDate, "medium")}</span>
+          </span>
+        </>
+      }
+      left={["Paid so far", formatMoney(paid, ctx)]}
+      right={["Dividend", formatMoney(s.auctionSavings, ctx)]}
+      ariaLabel={`${c.name}: ${s.paidCount} of ${c.installments} paid, ${formatMoney(paid, ctx)}`}
+      onClick={onClick}
+      index={index}
+    />
+  );
+}
+
 export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: () => void; index?: number }) {
   const { positions, ctx } = useFinance();
   const series = useHoldingSeries(id);
@@ -503,7 +572,6 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
   if (!p) return null;
   const i = p.investment;
   const c = { ...ctx, currency: i.currency };
-  const [a, b] = holdingColors(i.name, i.type);
   const up = p.gain >= 0;
   const pts = series.pts.map(([, v]) => v);
   const lo = Math.min(...pts);
@@ -513,28 +581,21 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
   const change = pts.length >= 2 && pts[0] > 0 ? ((pts.at(-1)! - pts[0]) / pts[0]) * 100 : null;
   const chUp = (change ?? 0) >= 0;
   const cost = averageCost(p);
+  const monthly = i.employee_contribution + i.employer_contribution;
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="credit-card anim-rise group relative isolate flex w-full flex-col justify-between gap-3 overflow-hidden rounded-[18px] p-4 text-left text-white shadow-[0_18px_36px_-16px_rgba(0,0,0,0.55),inset_0_0_0_1px_rgba(255,255,255,0.1)]"
-      style={{ background: `linear-gradient(140deg, ${a} 0%, ${b} 100%)`, animationDelay: `${index * 70}ms` }}
-      aria-label={`${i.name}: ${formatMoney(p.value, c)}`}
-    >
-      <span className="credit-card-sheen pointer-events-none absolute inset-0" aria-hidden />
-      <span className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-white/[0.07]" aria-hidden />
-      <span className="relative flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-white/15 text-[12px] font-bold ring-1 ring-inset ring-white/25 backdrop-blur-sm">{initials(i.name)}</span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{i.name}</span>
-          <span className="block truncate text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-75">{INVESTMENT_TYPE_LABEL[i.type] ?? "Saving"}{i.institution ? ` · ${i.institution}` : ""}</span>
-        </span>
-        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm", up ? "bg-[#16a34a]" : "bg-[#dc2626]")}>
-          {up ? "▲" : "▼"} {formatPct(Math.abs(p.gainPct))}
-        </span>
-      </span>
-      <span className="relative block">
-        {pts.length >= 2 ? (
+    <ColourTile
+      colors={holdingColors(i.name, i.type)}
+      name={i.name}
+      sub={`${INVESTMENT_TYPE_LABEL[i.type] ?? "Saving"}${i.institution ? ` · ${i.institution}` : ""}`}
+      pill={
+        p.invested > 0 && (
+          <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm", up ? "bg-[#16a34a]" : "bg-[#dc2626]")}>
+            {up ? "▲" : "▼"} {formatPct(Math.abs(p.gainPct))}
+          </span>
+        )
+      }
+      middle={
+        pts.length >= 2 ? (
           <>
             <svg viewBox="0 0 100 36" preserveAspectRatio="none" className="block h-14 w-full" aria-hidden>
               <defs>
@@ -556,20 +617,19 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
         ) : cost != null && p.price != null ? (
           <CostTrack cost={cost} now={p.price} fmt={(n) => formatMoney(n, c, { decimals: n < 100 })} />
         ) : (
-          <span className="block h-14" />
-        )}
-      </span>
-      <span className="relative flex items-end justify-between gap-2">
-        <span>
-          <span className="block text-[10px] uppercase tracking-wider opacity-75">Value</span>
-          <span className="num block text-[20px] font-semibold leading-tight">{formatMoney(p.value, c)}</span>
-        </span>
-        <span className="text-right text-[12px]">
-          <span className="block opacity-75">{up ? "Profit" : "Loss"}</span>
-          <span className="num block font-semibold">{formatMoney(p.gain, c, { sign: true })}</span>
-        </span>
-      </span>
-    </button>
+          // Nothing to draw: say what went in instead of leaving a gap.
+          <span className="num flex flex-wrap justify-between gap-x-3 text-[12px] opacity-85">
+            <span>{formatMoney(p.invested, c)} put in</span>
+            {monthly > 0 && <span>{formatMoney(monthly, c)} a month</span>}
+          </span>
+        )
+      }
+      left={["Value", formatMoney(p.value, c)]}
+      right={[up ? "Profit" : "Loss", formatMoney(p.gain, c, { sign: true })]}
+      ariaLabel={`${i.name}: ${formatMoney(p.value, c)}`}
+      onClick={onClick}
+      index={index}
+    />
   );
 }
 
