@@ -19,7 +19,10 @@ import { Button } from "../ui/button";
 import { AmountInput, Field, NumberInput, Select, Switch } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
+import { billColors } from "@/lib/v2/card-skins";
 import { Cell2, DataTable } from "./data-table";
+import { ColourTile } from "./detail-pages";
+import { CardStrip } from "./holding-list";
 import { useView, ViewSwitch } from "./view-choice";
 
 type View = Stage | "mine";
@@ -222,16 +225,71 @@ function List({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
 
 function Cards({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
   return (
-    <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      {rows.map(({ ipo, app }) => (
-        <li key={ipo.id}>
-          <button type="button" onClick={() => onOpen(ipo.id)} className="flex h-full w-full flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left transition-colors hover:bg-surface-2">
-            <Name ipo={ipo} app={app} />
-            <OneLot ipo={ipo} wide />
-          </button>
-        </li>
+    <CardStrip label="IPOs, as cards">
+      {rows.map((r, i) => (
+        <IpoTile key={r.ipo.id} {...r} index={i} onClick={() => onOpen(r.ipo.id)} />
       ))}
-    </ul>
+    </CardStrip>
+  );
+}
+
+const onTile = "inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold shadow-sm";
+
+/** One IPO as a coloured card, like the fund cards: profit on one lot below, real once listed, else a dotted estimate. */
+function IpoTile({ ipo, app, index, onClick }: Row & { index: number; onClick: () => void }) {
+  const { ctx, today } = useFinance();
+  const gmp = useGmp(ipo);
+  const p = oneLot(ipo, gmp);
+  const stage = stageOf(ipo, today);
+  const closed = stage === "closed";
+  const min = minInvestment(ipo);
+  const view = quickView(ipo, assess(ipo, ipo.company ?? null, closed), closed);
+  const { cls, icon: Icon } = TONE[view?.tone ?? "none"];
+  const showView = view && (view.tone !== "none" || stage === "open");
+  const money = (n: number) => formatMoney(n, ctx, { decimals: !Number.isInteger(n) });
+  const when = whenLine(ipo, stage, today);
+  const facts = [!closed && min != null && `${formatMoney(min, ctx)} to apply`, ipo.subscription != null && `${xTimes(ipo.subscription)} subscribed`].filter(Boolean);
+  const profit = p && formatMoney(p.gross, ctx, { sign: true });
+  const word = p ? (p.gross > 0 ? "profit" : p.gross < 0 ? "loss" : "no change") : "";
+  const left: [string, ReactNode] = p?.real
+    ? [`1 lot, ${word}`, profit]
+    : p
+      ? [`1 lot, est. ${word}`, <span key="v" className="projected on-tile">{profit}</span>]
+      : ipo.priceMax
+        ? ["Price", money(ipo.priceMax)]
+        : ["Price", <span key="v" className="text-[15px]">Not announced</span>];
+  const right: [string, ReactNode] | undefined = ipo.status === "listed" ? ["Listed at", ipo.listingPrice != null ? money(ipo.listingPrice) : "No price yet"] : ipo.priceMax ? ["GMP", gmp != null ? money(gmp) : "None yet"] : undefined;
+  return (
+    <ColourTile
+      colors={billColors(ipo.name)}
+      name={ipo.name}
+      sub={`${when}${ipo.type === "sme" ? " · SME" : ""}`}
+      pill={
+        p?.real && (
+          <span className={cn("num shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm", p.gross > 0 ? "bg-[#16a34a]" : p.gross < 0 ? "bg-[#dc2626]" : "bg-black/25")}>
+            {p.gross > 0 ? "▲ " : p.gross < 0 ? "▼ " : ""}{formatPct(Math.abs(p.pct))}
+          </span>
+        )
+      }
+      middle={
+        (facts.length > 0 || showView || app) && (
+          <span className="flex flex-col gap-2">
+            {(showView || app) && (
+              <span className="flex flex-wrap gap-1.5">
+                {showView && <span className={cn(onTile, cls)}><Icon className="h-3.5 w-3.5" aria-hidden />{view.label}</span>}
+                {app && <MineTag app={app} />}
+              </span>
+            )}
+            {facts.length > 0 && <span className="num flex flex-wrap justify-between gap-x-3 text-[12px] opacity-85">{facts.map((f) => <span key={String(f)}>{f}</span>)}</span>}
+          </span>
+        )
+      }
+      left={left}
+      right={right}
+      ariaLabel={[ipo.name, when, p && `${p.real ? "" : "estimated "}${word} on one lot ${profit}`, showView && view.label, app && "you applied"].filter(Boolean).join(", ")}
+      onClick={onClick}
+      index={Math.min(index, 8)}
+    />
   );
 }
 
@@ -316,11 +374,11 @@ function Result({ value, note }: { value: number; note?: string }) {
 const estimate = "border-b-2 border-dotted border-future font-semibold text-future-ink";
 
 /** The real profit or loss on one lot once listed, else the estimate from today's grey market premium. */
-function OneLot({ ipo, wide }: { ipo: LiveIpo; wide?: boolean }) {
+function OneLot({ ipo }: { ipo: LiveIpo }) {
   const { ctx } = useFinance();
   const gmp = useGmp(ipo);
   const p = oneLot(ipo, gmp);
-  const box = cn("block shrink-0", wide ? "" : "text-right");
+  const box = "block shrink-0 text-right";
   if (p?.real) return <span className={box}><Result value={p.gross} note={` ${formatPct(Math.abs(p.pct))}, 1 lot`} /></span>;
   if (ipo.status === "listed") return <span className={cn(box, "text-[12px] text-ink-3")}>No listing price yet</span>;
   // Nothing to work out before the price is announced.
