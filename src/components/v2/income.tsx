@@ -13,15 +13,18 @@ import { Button } from "../ui/button";
 import { EmptyState } from "../ui/misc";
 import { MonthGrid, useGridMonths } from "./month-grid";
 import { useRangeEvents, V2PageHeader } from "./ui";
-import { Cell2, DataTable, Details } from "./data-table";
+import { Cell2, Details, Views } from "./data-table";
+import { useView, ViewSwitch } from "./view-choice";
 
 export function IncomeScreen() {
   const { ds, today } = useFinance();
   const patch = useStore((s) => s.patch);
-  const months = useGridMonths();
+  const months = useGridMonths(undefined, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => incomeGrid(ds, events, months, today), [ds, events, months, today]);
   const ui = useUI.getState();
+  // Here the table is the month by month one, where you mark money received, so it starts on.
+  const choice = useView("Income sources", { table: true });
   const rules = ds.recurring_rules.filter((r) => r.kind === "income");
   const acct = (id?: string | null) => (id ? ds.accounts.find((a) => a.id === id)?.name ?? "–" : "–");
   const add = () => ui.openEditor("rule", undefined, { kind: "income", category: "Salary", name: "", frequency: "monthly" });
@@ -39,8 +42,10 @@ export function IncomeScreen() {
       {rules.length === 0 ? (
         <EmptyState icon={Briefcase} title="No income added yet" body="Add your salary (and freelance, rent or interest) with the day it comes in. It then shows up month by month below." />
       ) : (
-        <div className="mb-6">
-          <DataTable
+        <div className="mb-4 flex flex-col gap-3">
+          <ViewSwitch choice={choice} className="self-end" />
+          <Views
+            choice={{ ...choice, table: false }}
             label="Income sources"
             rows={rules}
             rowKey={(r) => r.id}
@@ -72,19 +77,24 @@ export function IncomeScreen() {
           />
         </div>
       )}
-      <h2 className="mb-2 text-[16px] font-semibold">Month by month</h2>
-      <MonthGrid
-        data={data}
-        nameHeader="Source"
-        forHeader={null}
-        grandLabel="All income"
-        exportName="income"
-        incoming
-        onRow={(row) => row.ref?.kind === "rule" && ui.openEditor("rule", row.ref.id)}
-        bottomAdd={{ label: "Add income", run: add }}
-        empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No income expected in these months.</p>}
-        footnote="Tap this month's amount when the money arrives and mark it received (✓)."
-      />
+      {(choice.table || !rules.length) && (
+        <>
+          <h2 className="mb-2 text-[16px] font-semibold">Month by month</h2>
+          <MonthGrid
+            data={data}
+          as="table"
+            nameHeader="Source"
+            forHeader={null}
+            grandLabel="All income"
+            exportName="income"
+            incoming
+            onRow={(row) => row.ref?.kind === "rule" && ui.openEditor("rule", row.ref.id)}
+            bottomAdd={{ label: "Add income", run: add }}
+            empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No income expected in these months.</p>}
+            footnote="Tap this month's amount when the money arrives and mark it received (✓)."
+          />
+        </>
+      )}
     </>
   );
 }

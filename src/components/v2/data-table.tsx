@@ -29,6 +29,8 @@ export interface DataTableProps<T> {
   columns: Column<T>[];
   /** Shown under a row when it's tapped. */
   details?: (row: T) => ReactNode;
+  /** Opens the row somewhere else (a page or a sheet) instead of unfolding details. */
+  onRow?: (row: T) => void;
   /** Cells for a total row, one per column (null for empty). */
   footer?: (ReactNode | null)[];
   label: string;
@@ -81,9 +83,10 @@ function TotalLine({ label, value }: { label: ReactNode; value: ReactNode }) {
   );
 }
 
-function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, initiallyOpen, look, rowAction }: DataTableProps<T> & { look: Look }) {
+function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, initiallyOpen, look, rowAction, onRow }: DataTableProps<T> & { look: Look }) {
   const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
   const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
+  const tap = onRow || details ? (r: T, k: string) => (onRow ? onRow(r) : setOpen(open === k ? null : k)) : undefined;
   const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
 
   if (look === "tiles") {
@@ -100,7 +103,7 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
             return (
               <li key={k} className={cn("relative rounded-2xl border border-line bg-surface", isOpen && "sm:col-span-2 lg:col-span-3", rowClassName?.(r))}>
                 {rowAction && <div className="absolute right-9 top-2.5">{rowAction(r)}</div>}
-                <button type="button" className={cn("block w-full p-4 text-left", rowAction && "pr-20")} aria-expanded={details ? isOpen : undefined} onClick={details ? () => setOpen(isOpen ? null : k) : undefined}>
+                <button type="button" className={cn("block w-full p-4 text-left", rowAction && "pr-20")} aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
                   <span className="flex items-start justify-between gap-2">
                     <span className="min-w-0 text-[14px]">{title.cell(r)}</span>
                     {details && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
@@ -141,7 +144,7 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
             return (
               <li key={k} className={cn(isOpen && "bg-surface-2", rowClassName?.(r))}>
                 <div className="flex items-center">
-                  <button type="button" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left hover:bg-surface-2 sm:flex-nowrap sm:px-4" aria-expanded={details ? isOpen : undefined} onClick={details ? () => setOpen(isOpen ? null : k) : undefined}>
+                  <button type="button" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left hover:bg-surface-2 sm:flex-nowrap sm:px-4" aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
                     <span className="min-w-0 flex-1">{title.cell(r)}</span>
                     {extra.length > 0 && (
                       <span className="order-last flex basis-full flex-wrap gap-x-5 gap-y-1 sm:order-none sm:shrink-0 sm:basis-auto">
@@ -197,13 +200,13 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
             return (
               <Fragment key={k}>
                 <tr
-                  className={cn("border-t border-line align-middle", details && "cursor-pointer hover:bg-surface-2", isOpen && "bg-surface-2", rowClassName?.(r))}
-                  onClick={details ? () => setOpen(isOpen ? null : k) : undefined}
+                  className={cn("border-t border-line align-middle", tap && "cursor-pointer hover:bg-surface-2", isOpen && "bg-surface-2", rowClassName?.(r))}
+                  onClick={tap ? () => tap(r, k) : undefined}
                 >
                   {columns.map((c, i) => (
                     <td key={c.key} className={cn("px-3 py-3", c.align === "right" && "text-right", hide(c), i === 0 && "min-w-0", c.className)}>
-                      {i === 0 && details ? (
-                        <button type="button" className="text-left" aria-expanded={isOpen} onClick={(e) => (e.stopPropagation(), setOpen(isOpen ? null : k))}>
+                      {i === 0 && tap ? (
+                        <button type="button" className="text-left" aria-expanded={details ? isOpen : undefined} onClick={(e) => (e.stopPropagation(), tap(r, k))}>
                           {c.cell(r)}
                         </button>
                       ) : (
