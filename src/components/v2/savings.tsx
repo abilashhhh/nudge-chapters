@@ -177,7 +177,7 @@ function UpdateValueSheet({ list, onClose }: { list: InvestmentPosition[]; onClo
             <div className="min-w-0 flex-1">
               <p className="truncate text-[14px] font-medium">{p.investment.name}</p>
               <p className="num text-[12px] text-ink-3">
-                Now {formatMoney(p.value, { ...ctx, currency: p.investment.currency }, { decimals: true })}
+                Now <MaskedText>{formatMoney(p.value, { ...ctx, currency: p.investment.currency }, { decimals: true })}</MaskedText>
                 {p.investment.value_as_of ? ` · ${formatDate(p.investment.value_as_of, "short")}` : ""}
               </p>
             </div>

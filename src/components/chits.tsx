@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import type { Chit, ChitInstallmentRecord, ChitRecordSource } from "@/lib/types";
 import { useUI } from "@/lib/ui";
-import { Money } from "./money";
+import { MaskedText, Money } from "./money";
 import { Button } from "./ui/button";
 import { AmountInput, DateInput, Field, Select, Textarea } from "./ui/form";
 import { Badge, KV, Progress } from "./ui/misc";
@@ -84,7 +84,7 @@ export function ChitCard({ cp }: { cp: ChitPosition }) {
         <div className="min-w-0">
           <p className="text-[16px] font-semibold">{c.name}</p>
           <p className="text-[12.5px] text-ink-3">
-            {c.provider ?? "Chit fund"} · {money(c.chit_value)} value · {c.installments} months · base {money(s.base)}
+            {c.provider ?? "Chit fund"} · <MaskedText>{money(c.chit_value)}</MaskedText> value · {c.installments} months · base <MaskedText>{money(s.base)}</MaskedText>
           </p>
         </div>
         <Badge tone={received ? "warn" : "future"}>{received ? "Payout taken" : "Payout pending"}</Badge>
@@ -106,20 +106,20 @@ export function ChitCard({ cp }: { cp: ChitPosition }) {
           k="Paid so far"
           v={
             <>
-              {money(s.actualPaid)}
+              <MaskedText>{money(s.actualPaid)}</MaskedText>
               <span className="ml-1 font-normal text-ink-3">
                 · {s.actualPaidCount} installment{s.actualPaidCount === 1 ? "" : "s"}
               </span>
             </>
           }
         />
-        {s.auctionSavings > 0 && <KV k="Dividend earned (paid less than the plan)" v={<span className="text-ok">{money(s.auctionSavings)}</span>} />}
+        {s.auctionSavings > 0 && <KV k="Dividend earned (paid less than the plan)" v={<span className="text-ok"><MaskedText>{money(s.auctionSavings)}</MaskedText></span>} />}
         <KV
           k="Payout"
           v={s.payoutReceived != null ? `${money(s.payoutReceived)} received` : received ? "Received — amount not entered" : <span className="font-normal text-ink-3">Not taken yet</span>}
         />
         <div>
-          <KV k="Net cash flow to date" v={<span className={s.currentNet >= 0 ? "text-ok" : "text-ink"}>{formatMoney(s.currentNet, ctx, { sign: true })}</span>} />
+          <KV k="Net cash flow to date" v={<span className={s.currentNet >= 0 ? "text-ok" : "text-ink"}><MaskedText>{formatMoney(s.currentNet, ctx, { sign: true })}</MaskedText></span>} />
           <p className="-mt-1 pb-1.5 text-[12px] text-ink-3">
             Payouts actually received minus installments actually paid. {s.payoutReceived == null ? "It's negative until you take the payout — that's money saved in the chit, not a loss." : ""}
           </p>
@@ -230,7 +230,7 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
       <span className="text-ink-3">Not entered</span>
     ) : (
       <span className="text-future-ink">
-        TBD <span className="projected text-[12px]">≈{money(r.planned)}</span>
+        TBD <span className="projected text-[12px]">≈<MaskedText>{money(r.planned)}</MaskedText></span>
       </span>
     );
   const range = rangeText(s, money);
@@ -238,7 +238,7 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
   // The same amount each row shows; an estimate as soon as one month isn't known yet.
   const payableTotal = (
     <span className={cn(s.rows.some((r) => r.payable == null && (r.paid == null || r.status === "partial")) && "projected")}>
-      {money(total((r) => r.payable ?? (r.paid != null && r.status !== "partial" ? r.paid : r.planned)))}
+      <MaskedText>{money(total((r) => r.payable ?? (r.paid != null && r.status !== "partial" ? r.paid : r.planned)))}</MaskedText>
     </span>
   );
 
@@ -279,7 +279,7 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
                   <span className="font-medium">{monthOf(r.dueDate)}</span>
                   <span className="ml-1.5 text-[12px] text-ink-3">#{r.no}</span>
                 </td>
-                <td className="num px-3 py-2 text-right text-ink-2">{money(r.base)}</td>
+                <td className="num px-3 py-2 text-right text-ink-2"><MaskedText>{money(r.base)}</MaskedText></td>
                 <td className={cn("num px-3 py-2 text-right", r.adjustment != null && r.adjustment < 0 ? "text-ok" : "text-ink-2")}>{adj(r)}</td>
                 <td className="num px-3 py-2 text-right">{payableCell(r)}</td>
                 <td className="num px-3 py-2 text-right">{r.paid != null ? money(r.paid) : <span className="text-ink-3">—</span>}</td>
@@ -304,10 +304,10 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
           <tfoot className="num">
             <tr className="border-t-2 border-ink font-bold">
               <td className="px-3 py-2">Total</td>
-              <td className="px-3 py-2 text-right">{money(total((r) => r.base))}</td>
-              <td className="px-3 py-2 text-right">{formatMoney(total((r) => r.adjustment ?? 0), ctx, { sign: true })}</td>
+              <td className="px-3 py-2 text-right"><MaskedText>{money(total((r) => r.base))}</MaskedText></td>
+              <td className="px-3 py-2 text-right"><MaskedText>{formatMoney(total((r) => r.adjustment ?? 0), ctx, { sign: true })}</MaskedText></td>
               <td className="px-3 py-2 text-right">{payableTotal}</td>
-              <td className="px-3 py-2 text-right">{money(total((r) => r.paid ?? 0))}</td>
+              <td className="px-3 py-2 text-right"><MaskedText>{money(total((r) => r.paid ?? 0))}</MaskedText></td>
               <td colSpan={2} />
             </tr>
           </tfoot>
@@ -324,7 +324,7 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
                   {monthOf(r.dueDate)} <span className="text-[12px] font-normal text-ink-3">#{r.no}</span>
                 </span>
                 <span className="block text-[12px] text-ink-3">
-                  Base {money(r.base)}
+                  Base <MaskedText>{money(r.base)}</MaskedText>
                   {r.adjustment != null && r.adjustment !== 0 ? ` · ${formatMoney(r.adjustment, ctx, { sign: true })}` : ""}
                 </span>
               </span>

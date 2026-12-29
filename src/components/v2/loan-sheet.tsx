@@ -7,6 +7,7 @@ import { simulatePrepayment } from "@/lib/engine/loans";
 import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useUI } from "@/lib/ui";
+import { MaskedText } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field } from "../ui/form";
 import { KV, Segmented } from "../ui/misc";
@@ -91,19 +92,19 @@ export function LoanPlanSheet({ loanId, view: initial = "plan", onClose }: { loa
                     {s.index < state.paidCount ? " ✓" : ""}
                   </td>
                   <td className="px-3 py-1.5">{formatDate(s.date)}</td>
-                  <td className="px-3 py-1.5 text-right">{m(s.emi)}</td>
-                  <td className="px-3 py-1.5 text-right">{m(s.principal)}</td>
-                  <td className="px-3 py-1.5 text-right">{m(s.interest)}</td>
-                  <td className="hidden px-3 py-1.5 text-right sm:table-cell">{m(s.balance)}</td>
+                  <td className="px-3 py-1.5 text-right"><MaskedText>{m(s.emi)}</MaskedText></td>
+                  <td className="px-3 py-1.5 text-right"><MaskedText>{m(s.principal)}</MaskedText></td>
+                  <td className="px-3 py-1.5 text-right"><MaskedText>{m(s.interest)}</MaskedText></td>
+                  <td className="hidden px-3 py-1.5 text-right sm:table-cell"><MaskedText>{m(s.balance)}</MaskedText></td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="num sticky bottom-0 bg-surface">
               <tr className="border-t-2 border-ink font-bold">
                 <td className="px-3 py-2" colSpan={2}>Total</td>
-                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.emi, 0))}</td>
-                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.principal, 0))}</td>
-                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.interest, 0))}</td>
+                <td className="px-3 py-2 text-right"><MaskedText>{m(state.schedule.reduce((t, s) => t + s.emi, 0))}</MaskedText></td>
+                <td className="px-3 py-2 text-right"><MaskedText>{m(state.schedule.reduce((t, s) => t + s.principal, 0))}</MaskedText></td>
+                <td className="px-3 py-2 text-right"><MaskedText>{m(state.schedule.reduce((t, s) => t + s.interest, 0))}</MaskedText></td>
                 <td className="hidden sm:table-cell" />
               </tr>
             </tfoot>
@@ -122,7 +123,7 @@ export function LoanPlanSheet({ loanId, view: initial = "plan", onClose }: { loa
           <div className="rounded-xl bg-surface-2 p-4">
             {sim ? (
               <>
-                <KV k="Interest you save" v={<span className="projected">{m(sim.interestSaved)}</span>} />
+                <KV k="Interest you save" v={<span className="projected"><MaskedText>{m(sim.interestSaved)}</MaskedText></span>} />
                 <KV k="EMIs fewer" v={sim.monthsSaved} />
                 <KV k="New last EMI" v={<span className="projected">{formatDate(sim.newEndDate)}</span>} />
                 <KV k="Was" v={formatDate(sim.oldEndDate)} />

@@ -18,7 +18,7 @@ import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
 import { Button } from "../ui/button";
-import { Money } from "../money";
+import { blurText, hiddenTick, MaskedText, Money, useHidden } from "../money";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
 import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
@@ -48,7 +48,7 @@ function Tip({ title, rows }: { title: string; rows: [string, string, string?][]
       {rows.map(([k, v, cls]) => (
         <p key={k} className="flex justify-between gap-4 text-ink-2">
           <span>{k}</span>
-          <span className={cn("num font-medium text-ink", cls)}>{v}</span>
+          <span className={cn("num font-medium text-ink", cls)}>{blurText(v)}</span>
         </p>
       ))}
     </div>
@@ -235,6 +235,7 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
 }
 
 function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen: (t: Trade) => void; onAdd: () => void; onImport: () => void }) {
+  const hidden = useHidden();
   const { ctx, today } = useFinance();
   const [range, setRange] = useState<"1m" | "3m" | "1y" | "all">("3m");
   const days = useMemo(() => pnlByDay(trades), [trades]);
@@ -278,7 +279,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
               </defs>
               <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
               <XAxis dataKey="day" tickFormatter={(d) => formatDate(d, "short")} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={40} />
-              <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={kfmt} />
+              <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={hidden ? hiddenTick : kfmt} />
               <ReferenceLine y={0} stroke="var(--line-strong)" />
               <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.day), "long")} rows={[["That day", formatMoney(Number(payload[0].payload.pnl), ctx, { sign: true }), plc(Number(payload[0].payload.pnl))], ["Running total", formatMoney(Number(payload[0].value), ctx, { sign: true }), plc(Number(payload[0].value))]]} /> : null)} />
               <Area type="monotone" dataKey="total" stroke={up ? "var(--ok)" : "var(--danger)"} strokeWidth={2} fill="url(#tpnl)" />
@@ -293,7 +294,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
               <BarChart data={months} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
                 <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                 <XAxis dataKey="month" tickFormatter={(mo) => formatMonth(mo, false)} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} />
-                <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={kfmt} />
+                <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={hidden ? hiddenTick : kfmt} />
                 <ReferenceLine y={0} stroke="var(--line-strong)" />
                 <Tooltip cursor={{ fill: "var(--surface-3)", opacity: 0.6 }} content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatMonth(String(payload[0].payload.month))} rows={[["Profit", formatMoney(Number(payload[0].value), ctx, { sign: true }), plc(Number(payload[0].value))]]} /> : null)} />
                 <Bar dataKey="pnl" radius={[4, 4, 4, 4]}>
@@ -314,7 +315,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
                   </span>
                   <span className="num w-20 shrink-0 text-[12px] text-ink-3">{Math.round(st.winRate * 100)}% won · {st.count}</span>
                 </span>
-                <span className={cn("num font-semibold", plc(st.net))}>{formatMoney(st.net, ctx, { sign: true })}</span>
+                <span className={cn("num font-semibold", plc(st.net))}><MaskedText>{formatMoney(st.net, ctx, { sign: true })}</MaskedText></span>
               </li>
             ))}
           </ul>
@@ -332,7 +333,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
                   <span className="absolute inset-y-0 left-1/2 w-px bg-line-strong" />
                   <span className={cn("absolute inset-y-0 rounded-full", s.pnl >= 0 ? "left-1/2 bg-ok" : "right-1/2 bg-danger")} style={{ width: `${(Math.abs(s.pnl) / maxAbs) * 50}%` }} />
                 </span>
-                <span className={cn("num w-24 shrink-0 text-right text-[13px] font-semibold", plc(s.pnl))}>{formatMoney(s.pnl, ctx, { sign: true })}</span>
+                <span className={cn("num w-24 shrink-0 text-right text-[13px] font-semibold", plc(s.pnl))}><MaskedText>{formatMoney(s.pnl, ctx, { sign: true })}</MaskedText></span>
               </li>
             ))}
           </ul>
@@ -342,7 +343,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
         </Card>
       </div>
       <p className="hidden text-[12px] text-ink-3 sm:block">
-        Best trade: {st.best ? `${st.best.symbol} ${m(tradePnl(st.best)!)}` : "—"} · Worst: {st.worst ? `${st.worst.symbol} ${m(tradePnl(st.worst)!)}` : "—"}
+        <MaskedText>{`Best trade: ${st.best ? `${st.best.symbol} ${m(tradePnl(st.best)!)}` : "—"} · Worst: ${st.worst ? `${st.worst.symbol} ${m(tradePnl(st.worst)!)}` : "—"}`}</MaskedText>
       </p>
     </div>
   );
@@ -371,8 +372,8 @@ function TradeRows({ list, onOpen }: { list: Trade[]; onOpen: (t: Trade) => void
                   {t.side === "short" && <span className="shrink-0 rounded-full bg-future-soft px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-future-ink">Short</span>}
                 </span>
                 <span className="num block truncate text-[12px] text-ink-3">
-                  {t.quantity.toLocaleString("en-IN")} × {formatMoney(t.entry_price, ctx, { decimals: true })}
-                  {t.exit_price != null ? ` → ${formatMoney(t.exit_price, ctx, { decimals: true })}` : " · open"}
+                  {t.quantity.toLocaleString("en-IN")} × <MaskedText>{formatMoney(t.entry_price, ctx, { decimals: true })}</MaskedText>
+                  <MaskedText>{t.exit_price != null ? ` → ${formatMoney(t.exit_price, ctx, { decimals: true })}` : " · open"}</MaskedText>
                   {t.strategy ? ` · ${t.strategy}` : ""}
                 </span>
               </span>
@@ -381,7 +382,7 @@ function TradeRows({ list, onOpen }: { list: Trade[]; onOpen: (t: Trade) => void
                   <span className="rounded-full bg-warn-soft px-2 py-0.5 text-[12px] font-semibold text-warn">Open</span>
                 ) : (
                   <>
-                    <span className={cn("num block text-[14.5px] font-semibold", plc(p))}>{formatMoney(p, ctx, { sign: true, decimals: true })}</span>
+                    <span className={cn("num block text-[14.5px] font-semibold", plc(p))}><MaskedText>{formatMoney(p, ctx, { sign: true, decimals: true })}</MaskedText></span>
                     {pct != null && <span className={cn("num block text-[11.5px]", plc(p))}>{pct >= 0 ? "+" : ""}{formatPct(pct, 2)}</span>}
                   </>
                 )}
@@ -417,11 +418,11 @@ function TradeTable({ list, look, onOpen }: { list: Trade[]; look: Look; onOpen:
           main: true,
           total: (l) => {
             const net = l.reduce((s, t) => s + (tradePnl(t) ?? 0), 0);
-            return <span className={plc(net)}>{formatMoney(net, ctx, { sign: true, decimals: true })}</span>;
+            return <span className={plc(net)}><MaskedText>{formatMoney(net, ctx, { sign: true, decimals: true })}</MaskedText></span>;
           },
           cell: (t) => {
             const p = tradePnl(t);
-            return p == null ? <span className="text-warn">Open</span> : <span className={cn("font-semibold", plc(p))}>{formatMoney(p, ctx, { sign: true, decimals: true })}</span>;
+            return p == null ? <span className="text-warn">Open</span> : <span className={cn("font-semibold", plc(p))}><MaskedText>{formatMoney(p, ctx, { sign: true, decimals: true })}</MaskedText></span>;
           },
         },
       ]}
@@ -477,7 +478,7 @@ function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t:
             <div key={d}>
               <p className="flex items-baseline justify-between px-2 pb-0.5 pt-3 text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">
                 <span>{formatDate(d, "medium")}</span>
-                <span className={cn("num normal-case", plc(net))}>{formatMoney(net, ctx, { sign: true })}</span>
+                <span className={cn("num normal-case", plc(net))}><MaskedText>{formatMoney(net, ctx, { sign: true })}</MaskedText></span>
               </p>
               <TradeRows list={list} onOpen={onOpen} />
             </div>
@@ -499,6 +500,7 @@ function DayList({ trades, onOpen, day, setDay }: { trades: Trade[]; onOpen: (t:
 // ---------------------------------------------------------------------------
 
 function Intraday({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Trade) => void; onAdd: () => void }) {
+  const hidden = useHidden();
   const { ctx, today } = useFinance();
   const days = useMemo(() => pnlByDay(trades), [trades]);
   const last = days.at(-1)?.day ?? today;
@@ -536,7 +538,7 @@ function Intraday({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Trad
         sub={`${inMonth.length} trading day${inMonth.length === 1 ? "" : "s"} · ${green} green · ${inMonth.length - green} red`}
         action={
           <div className="flex items-center gap-1">
-            <span className={cn("num mr-2 text-[15px] font-semibold", plc(monthNet))}>{formatMoney(monthNet, ctx, { sign: true })}</span>
+            <span className={cn("num mr-2 text-[15px] font-semibold", plc(monthNet))}><MaskedText>{formatMoney(monthNet, ctx, { sign: true })}</MaskedText></span>
             <button type="button" aria-label="Previous month" onClick={() => setMo(monthKey(addMonths(first, -1)))} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line hover:bg-surface-2"><ChevronLeft className="h-4 w-4" /></button>
             <button type="button" aria-label="Next month" onClick={() => setMo(monthKey(addMonths(first, 1)))} disabled={mo >= monthKey(today)} className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line hover:bg-surface-2 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
           </div>
@@ -556,17 +558,17 @@ function Intraday({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Trad
                 type="button"
                 disabled={!v}
                 onClick={() => setDay(day === d ? null : d)}
-                aria-label={v ? `${formatDate(d, "medium")}: ${formatMoney(v.pnl, ctx, { sign: true })}` : formatDate(d, "medium")}
+                aria-label={v && !hidden ? `${formatDate(d, "medium")}: ${formatMoney(v.pnl, ctx, { sign: true })}` : formatDate(d, "medium")}
                 className={cn("flex aspect-square min-h-10 flex-col items-center justify-center rounded-lg border text-[11px] transition-transform sm:aspect-[1.4]", v ? "border-transparent hover:scale-[1.04]" : "border-line/60 text-ink-3", day === d && "ring-2 ring-ink")}
                 style={v ? { background: v.pnl >= 0 ? `color-mix(in oklab, var(--ok) ${a * 100}%, transparent)` : `color-mix(in oklab, var(--danger) ${a * 100}%, transparent)` } : undefined}
               >
                 <span className={cn("font-semibold", v && a > 0.55 ? "text-white" : "")}>{+d.slice(8)}</span>
-                {v && <span className={cn("num hidden text-[10px] font-semibold sm:block", a > 0.55 ? "text-white" : plc(v.pnl))}>{kfmt(v.pnl)}</span>}
+                {v && <span className={cn("num hidden text-[10px] font-semibold sm:block", a > 0.55 ? "text-white" : plc(v.pnl), hidden && "masked")}>{kfmt(v.pnl)}</span>}
               </button>
             );
           })}
         </div>
-        <p className="mt-2 hidden text-[12px] text-ink-3 sm:block">Darker = bigger day. Tap a day to see its trades.{worstDay ? ` Worst day ever: ${formatMoney(worstDay.pnl, ctx, { sign: true })} on ${formatDate(worstDay.day, "medium")}.` : ""}</p>
+        <p className="mt-2 hidden text-[12px] text-ink-3 sm:block">Darker = bigger day. Tap a day to see its trades.<MaskedText>{worstDay ? ` Worst day ever: ${formatMoney(worstDay.pnl, ctx, { sign: true })} on ${formatDate(worstDay.day, "medium")}.` : ""}</MaskedText></p>
       </Card>
       <DayList trades={trades} onOpen={onOpen} day={day} setDay={setDay} />
     </div>
@@ -614,10 +616,10 @@ function Positional({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Tr
                   <EntityIcon kind="stock" name={t.name || t.symbol} size="lg" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[15px] font-semibold">{t.symbol} <span className="text-[11px] font-semibold uppercase text-ink-3">{SEGMENT_LABEL[t.segment]}</span></span>
-                    <span className="num block text-[12.5px] text-ink-2">{t.quantity} × {formatMoney(t.entry_price, ctx, { decimals: true })}</span>
+                    <span className="num block text-[12.5px] text-ink-2">{t.quantity} × <MaskedText>{formatMoney(t.entry_price, ctx, { decimals: true })}</MaskedText></span>
                     <span className="block text-[11.5px] text-ink-3">since {formatDate(t.entry_date, "medium")} · {Math.round((parseISO(today).getTime() - parseISO(t.entry_date).getTime()) / 864e5)} days</span>
                   </span>
-                  <span className="num shrink-0 text-[15px] font-semibold">{formatMoney(tradeValue(t), ctx)}</span>
+                  <span className="num shrink-0 text-[15px] font-semibold"><MaskedText>{formatMoney(tradeValue(t), ctx)}</MaskedText></span>
                 </button>
               </li>
             ))}

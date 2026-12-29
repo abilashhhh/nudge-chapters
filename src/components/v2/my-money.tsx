@@ -15,7 +15,7 @@ import { billColors } from "@/lib/v2/card-skins";
 import { fromOldestDue, owedGrid, withDueDates } from "@/lib/v2/grids";
 import type { Account } from "@/lib/types";
 import { TxRow } from "../event-row";
-import { Money, useHidden } from "../money";
+import { MaskedText, Money, useHidden } from "../money";
 import { Button } from "../ui/button";
 import { Field, Select } from "../ui/form";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
@@ -434,7 +434,7 @@ function OwedDetails({ g, separate = false, onRepay }: { g: ReimbursementGroup; 
               <span className="min-w-0 sm:flex-1">
                 <span className="flex items-baseline gap-2 text-[13.5px]">
                   <span className="min-w-0 truncate font-medium">{shortLabel(i.lending.person, g.items.length > 1 ? `${n + 1}/${g.items.length}` : null)}</span>
-                  <span className="num shrink-0 text-ink-2">{formatMoney(i.lending.amount, ctx, { decimals: true })}</span>
+                  <span className="num shrink-0 text-ink-2"><MaskedText>{formatMoney(i.lending.amount, ctx, { decimals: true })}</MaskedText></span>
                 </span>
                 <span className="block text-[12px] text-ink-3">
                   {i.lending.expected_date ? `Due ${formatDate(i.lending.expected_date, "short")}` : formatDate(i.lending.date, "short")}
@@ -517,7 +517,7 @@ function RepaySheet({ g, onClose }: { g: ReimbursementGroup; onClose: () => void
           <Select id="repay-item" value={id} onChange={(e) => setId(e.target.value)}>
             {open.map((i) => (
               <option key={i.lending.id} value={i.lending.id}>
-                {i.lending.person} · {formatMoney(i.outstanding, ctx, { decimals: true })} left{i.lending.expected_date ? ` · due ${formatDate(i.lending.expected_date, "short")}` : ""}
+                {i.lending.person} · <MaskedText>{formatMoney(i.outstanding, ctx, { decimals: true })}</MaskedText> left{i.lending.expected_date ? ` · due ${formatDate(i.lending.expected_date, "short")}` : ""}
               </option>
             ))}
           </Select>

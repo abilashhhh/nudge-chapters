@@ -6,6 +6,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import type { Transaction } from "@/lib/types";
 import { clearMatch } from "@/lib/bank-match";
+import { MaskedText } from "./money";
 import { Switch } from "./ui/form";
 
 /** "Money's already in my bank account" switch plus the list of bank entries it could be. */
@@ -61,7 +62,7 @@ export function BankMatchPicker({
                   {(t.tags ?? []).some((g) => g.startsWith("sms:")) ? " · from bank SMS" : ""}
                 </span>
               </span>
-              <span className="num shrink-0 font-semibold">{m(t.amount)}</span>
+              <span className="num shrink-0 font-semibold"><MaskedText>{m(t.amount)}</MaskedText></span>
             </button>
           ))}
           {matches.length > 0 && (
@@ -69,8 +70,8 @@ export function BankMatchPicker({
               None of these — just don&apos;t change my balance
             </button>
           )}
-          {sel && amount != null && sel.amount - amount > 0.5 && <p className="text-[12px] text-ink-3">The bank entry is {m(sel.amount)}: {m(amount)} goes here and the other {m(sel.amount - amount)} stays as it was.</p>}
-          {sel && amount != null && amount - sel.amount > 0.5 && <p className="text-[12px] text-ink-3">Only {m(sel.amount)} reached your bank, so that&apos;s what will be recorded.</p>}
+          {sel && amount != null && sel.amount - amount > 0.5 && <p className="text-[12px] text-ink-3">The bank entry is <MaskedText>{m(sel.amount)}</MaskedText>: <MaskedText>{m(amount)}</MaskedText> goes here and the other <MaskedText>{m(sel.amount - amount)}</MaskedText> stays as it was.</p>}
+          {sel && amount != null && amount - sel.amount > 0.5 && <p className="text-[12px] text-ink-3">Only <MaskedText>{m(sel.amount)}</MaskedText> reached your bank, so that&apos;s what will be recorded.</p>}
         </div>
       )}
     </div>

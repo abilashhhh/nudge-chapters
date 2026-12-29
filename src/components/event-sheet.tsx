@@ -13,7 +13,7 @@ import { cn } from "@/lib/cn";
 import { useUI } from "@/lib/ui";
 import type { EventOverride } from "@/lib/types";
 import { useAppVersion } from "@/lib/app-version";
-import { Money } from "./money";
+import { MaskedText, Money } from "./money";
 import { Button } from "./ui/button";
 import { AmountInput, DateInput, Field, Select, Switch } from "./ui/form";
 import { BankMatchPicker } from "./bank-match-picker";
@@ -292,8 +292,8 @@ function EventDetail({ e, onClose, initialMode = "view" }: { e: FinEvent; onClos
               <p className="display mt-0.5 text-[32px] font-semibold leading-none">
                 <Money value={settled ? e.paid || e.amount : e.remaining} projected={!settled && e.estimated} />
               </p>
-              {e.paid > 0 && !settled && <p className="mt-1 text-[13px] text-ink-2">{formatMoney(e.paid, ctx)} already {verb} of {formatMoney(e.amount, ctx)}</p>}
-              {e.status === "adjusted" && <p className="mt-1 text-[13px] text-ink-2">Planned {formatMoney(e.amount, ctx)}; actual differed.</p>}
+              {e.paid > 0 && !settled && <p className="mt-1 text-[13px] text-ink-2"><MaskedText>{formatMoney(e.paid, ctx)}</MaskedText> already {verb} of <MaskedText>{formatMoney(e.amount, ctx)}</MaskedText></p>}
+              {e.status === "adjusted" && <p className="mt-1 text-[13px] text-ink-2">Planned <MaskedText>{formatMoney(e.amount, ctx)}</MaskedText>; actual differed.</p>}
               {e.estimated && !settled && <p className="mt-2 text-[12.5px] text-future-ink">This is an estimate based on your plans.</p>}
             </div>
             <div className="mt-3 divide-y divide-line">
@@ -359,7 +359,7 @@ function EventDetail({ e, onClose, initialMode = "view" }: { e: FinEvent; onClos
                     <option value="">Choose an account</option>
                     {activeAccounts.map((a) => (
                       <option key={a.id} value={a.id}>
-                        {a.name} · {formatMoney(positions.accounts.get(a.id)?.balance ?? 0, ctx)}
+                        {a.name} · <MaskedText>{formatMoney(positions.accounts.get(a.id)?.balance ?? 0, ctx)}</MaskedText>
                       </option>
                     ))}
                   </Select>
@@ -391,7 +391,7 @@ function EventDetail({ e, onClose, initialMode = "view" }: { e: FinEvent; onClos
             {needsAccount && <BankMatchPicker dir={flowIn ? "in" : "out"} on={inBank} setOn={setInBank} matches={bankMatches} picked={bankPick} setPicked={setBankPick} amount={amount} />}
             {!isCountBased && amount != null && amount < e.remaining - 0.5 && e.kind === "chit" && !partial && (
               <p className="rounded-xl bg-ok-soft px-3 py-2 text-[12.5px] text-ok">
-                {formatMoney(e.remaining - amount, ctx)} less than planned — counted as this month&apos;s dividend (your profit from the auction), not as money still due.
+                <MaskedText>{formatMoney(e.remaining - amount, ctx)}</MaskedText> less than planned — counted as this month&apos;s dividend (your profit from the auction), not as money still due.
               </p>
             )}
             {!isCountBased && amount != null && amount < e.remaining - 0.5 && (

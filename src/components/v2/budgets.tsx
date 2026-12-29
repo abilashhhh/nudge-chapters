@@ -13,7 +13,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import type { RecurringRule } from "@/lib/types";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput } from "../ui/form";
 import { EmptyState } from "../ui/misc";
@@ -99,11 +99,11 @@ export function BudgetsScreen() {
               key: "l",
               header: "Left",
               align: "right",
-              cell: (b) => <span className={cn("font-semibold", budgetState(b).left < 0 && "text-danger")}>{m(budgetState(b).left)}</span>,
+              cell: (b) => <span className={cn("font-semibold", budgetState(b).left < 0 && "text-danger")}><MaskedText>{m(budgetState(b).left)}</MaskedText></span>,
             },
           ]}
           details={(b) => <BudgetDetails b={b} />}
-          footer={["Total", limit > 0 ? `${Math.round((spent / limit) * 100)}%` : "–", <span key="l" className={cn(limit - spent < 0 && "text-danger")}>{m(limit - spent)}</span>]}
+          footer={["Total", limit > 0 ? `${Math.round((spent / limit) * 100)}%` : "–", <span key="l" className={cn(limit - spent < 0 && "text-danger")}><MaskedText>{m(limit - spent)}</MaskedText></span>]}
         />
       )}
 

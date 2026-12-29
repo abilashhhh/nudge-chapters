@@ -10,6 +10,7 @@ import { useStore } from "@/lib/store";
 import type { CreditCard } from "@/lib/types";
 import { useUI } from "@/lib/ui";
 import { billEditInfo, openingForBill, planBillEdit, type CoveredBill } from "@/lib/v2/bill-edit";
+import { MaskedText } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, Field, Select, Switch } from "../ui/form";
 import { Sheet } from "../ui/sheet";
@@ -91,7 +92,7 @@ function EditBill({ card, bill, bills, onPick, onClose }: { card: CreditCard; bi
             <Select id="bill-pick" value={bill.key} onChange={(e) => onPick(e.target.value)}>
               {bills.map((b) => (
                 <option key={b.key} value={b.key}>
-                  {formatDate(b.date, "short")} · {m(b.amount)}
+                  {formatDate(b.date, "short")} · <MaskedText>{m(b.amount)}</MaskedText>
                 </option>
               ))}
             </Select>
@@ -119,7 +120,7 @@ function EditBill({ card, bill, bills, onPick, onClose }: { card: CreditCard; bi
             }
           />
         )}
-        {changed && diff < 0 && info.out && <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] text-ink-2">The {m(-diff)} taken off moves to the next bill.</p>}
+        {changed && diff < 0 && info.out && <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] text-ink-2">The <MaskedText>{m(-diff)}</MaskedText> taken off moves to the next bill.</p>}
         {changed && !info.out && (diff < 0 || !info.canAddSpend) && <p className="rounded-xl bg-surface-2 px-3 py-2 text-[13px] text-ink-2">Only this bill changes. New spends won&apos;t add to it.</p>}
         {changed && plan!.setOverride && bill.date !== bill.occurrence && (
           <p className="rounded-xl bg-warn-soft px-3 py-2 text-[13px] text-warn">You moved this bill to {formatDate(bill.date, "short")}. Changing the amount puts it back on {formatDate(bill.occurrence, "short")}.</p>

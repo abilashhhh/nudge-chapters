@@ -17,7 +17,7 @@ import type { Transaction } from "@/lib/types";
 import { useUI } from "@/lib/ui";
 import { coveredBill } from "@/lib/v2/bill-edit";
 import { holdingColors } from "@/lib/v2/card-skins";
-import { Money, useHidden } from "../money";
+import { blurText, hiddenTick, MaskedText, Money, useHidden } from "../money";
 import { Breadcrumbs } from "../ui/breadcrumbs";
 import { Button } from "../ui/button";
 import { EmptyState, Segmented } from "../ui/misc";
@@ -58,8 +58,8 @@ function Stat({ label, value, note, tone }: { label: string; value: ReactNode; n
     <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2">
       <p className="truncate text-[12px] text-ink-3">{label}</p>
       <div className="flex flex-wrap items-baseline gap-x-2">
-      <p className={cn("num anim-count min-w-0 truncate text-[15px] font-semibold leading-snug sm:text-[16px]", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "danger" && "text-danger")}>{value}</p>
-      {note && <p className="min-w-0 truncate text-[11.5px] text-ink-3">{note}</p>}
+      <p className={cn("num anim-count min-w-0 truncate text-[15px] font-semibold leading-snug sm:text-[16px]", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "danger" && "text-danger")}>{blurText(value)}</p>
+      {note && <p className="min-w-0 truncate text-[11.5px] text-ink-3">{blurText(note)}</p>}
       </div>
     </div>
   );
@@ -72,7 +72,7 @@ function Tip({ title, rows }: { title: string; rows: [string, string][] }) {
       {rows.map(([k, v]) => (
         <p key={k} className="flex justify-between gap-4 text-ink-2">
           <span>{k}</span>
-          <span className="num font-medium text-ink">{v}</span>
+          <span className="num font-medium text-ink"><MaskedText>{v}</MaskedText></span>
         </p>
       ))}
     </div>
@@ -81,13 +81,14 @@ function Tip({ title, rows }: { title: string; rows: [string, string][] }) {
 
 /** Monthly bars for the last six months; the current month is highlighted. Tap a bar to filter the list to it. */
 function MonthBars({ rows, value, color, onPick, picked, label }: { rows: { month: string; amount: number }[]; value: (n: number) => string; color: string; onPick: (m: string | null) => void; picked: string | null; label: string }) {
+  const hidden = useHidden();
   return (
     <div className="h-44" role="img" aria-label={`${label} by month`}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} onClick={(e) => { const m = (e as { activeLabel?: string } | null)?.activeLabel; if (m) onPick(picked === m ? null : m); }}>
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
           <XAxis dataKey="month" tickFormatter={(m) => formatMonth(m, false)} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} />
-          <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
+          <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={hidden ? hiddenTick : (v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : String(v))} />
           <Tooltip cursor={{ fill: "var(--surface-3)", opacity: 0.6 }} content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatMonth(String(payload[0].payload.month))} rows={[[label, value(Number(payload[0].value))]]} /> : null)} />
           <Bar dataKey="amount" radius={[4, 4, 0, 0]} isAnimationActive className="cursor-pointer">
             {rows.map((r) => (
@@ -111,7 +112,7 @@ function CategoryBars({ items, value }: { items: { name: string; amount: number 
           <span className="h-2.5 overflow-hidden rounded-full bg-surface-3">
             <span className="block h-full rounded-full bg-future transition-[width] duration-700" style={{ width: `${(i.amount / max) * 100}%` }} />
           </span>
-          <span className="num font-medium">{value(i.amount)}</span>
+          <span className="num font-medium"><MaskedText>{value(i.amount)}</MaskedText></span>
         </li>
       ))}
     </ul>
@@ -158,7 +159,7 @@ function TxList({ txs, sign, filters, month, setMonth, accountId }: { txs: Trans
         )}
       </div>
       <p className="px-3 pt-2 text-[12px] text-ink-3 sm:px-4">
-        {shown.length} entr{shown.length === 1 ? "y" : "ies"} · net <span className={cn("num font-medium", total >= 0 ? "text-ok" : "text-ink")}>{formatMoney(total, ctx, { sign: true })}</span> · tap one to edit
+        {shown.length} entr{shown.length === 1 ? "y" : "ies"} · net <span className={cn("num font-medium", total >= 0 ? "text-ok" : "text-ink")}><MaskedText>{formatMoney(total, ctx, { sign: true })}</MaskedText></span> · tap one to edit
       </p>
       {shown.length === 0 ? (
         <p className="p-4 text-[13.5px] text-ink-3">Nothing here.</p>
@@ -181,7 +182,7 @@ function TxList({ txs, sign, filters, month, setMonth, accountId }: { txs: Trans
                       <span className="block truncate text-[14.5px] font-medium">{t.description || t.category || "Entry"}</span>
                       <span className="block truncate text-[12px] text-ink-3">{[other ? `${v >= 0 ? "From" : "To"} ${other}` : null, t.category, t.type === "adjustment" ? "Balance correction" : null, t.notes?.includes("From bank SMS") ? "from SMS" : null].filter(Boolean).join(" · ") || " "}</span>
                     </span>
-                    <span className={cn("num shrink-0 text-[14.5px] font-semibold", v > 0 ? "text-ok" : "text-ink")}>{formatMoney(v, ctx, { sign: true, decimals: true })}</span>
+                    <span className={cn("num shrink-0 text-[14.5px] font-semibold", v > 0 ? "text-ok" : "text-ink")}><MaskedText>{formatMoney(v, ctx, { sign: true, decimals: true })}</MaskedText></span>
                     <Pencil className="h-3.5 w-3.5 shrink-0 text-ink-3 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden />
                   </button>
                 );
@@ -324,7 +325,7 @@ export function CardDetailScreen() {
                     <li key={l.id}>
                       <button type="button" onClick={() => setPlan(l.id)} className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-1.5 text-left text-[13px] hover:bg-surface-2">
                         <span className="truncate">{l.name}</span>
-                        <span className="num shrink-0 text-ink-2">{m(st?.schedule[st.paidCount]?.emi ?? l.emi_amount ?? 0)}/mo{st ? ` · ${m(st.outstanding)} left` : ""}</span>
+                        <span className="num shrink-0 text-ink-2"><MaskedText>{m(st?.schedule[st.paidCount]?.emi ?? l.emi_amount ?? 0)}</MaskedText>/mo{st && <MaskedText>{` · ${m(st.outstanding)} left`}</MaskedText>}</span>
                       </button>
                     </li>
                   );
@@ -369,6 +370,7 @@ export function AccountDetailScreen() {
   const bal = a ? positions.accounts.get(a.id)?.balance ?? 0 : 0;
   const txs = useMemo(() => (a ? ds.transactions.filter((t) => t.account_id === a.id || t.to_account_id === a.id) : []), [ds.transactions, a]);
   const c = { ...ctx, currency: a?.currency ?? ctx.currency };
+  const hidden = useHidden();
   const m = (n: number) => formatMoney(n, c);
   const delta = (t: Transaction) => (a ? cashDeltas(t).reduce((s, [acc, d]) => s + (acc === a.id ? d : 0), 0) : 0);
   // Balance over the last 90 days, walking back from today's balance.
@@ -430,7 +432,7 @@ export function AccountDetailScreen() {
                   </defs>
                   <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                   <XAxis dataKey="date" tickFormatter={(d) => formatDate(d, "short")} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={40} />
-                  <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={(v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(Math.round(v)))} />
+                  <YAxis tick={tick} tickLine={false} axisLine={false} width={48} tickFormatter={hidden ? hiddenTick : (v) => (Math.abs(v) >= 1000 ? `${Math.round(v / 1000)}k` : String(Math.round(v)))} />
                   <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[["Balance", m(Number(payload[0].value))]]} /> : null)} />
                   <Area type="stepAfter" dataKey="balance" stroke="var(--brand)" strokeWidth={2} fill="url(#balfill)" isAnimationActive />
                 </AreaChart>
@@ -653,6 +655,7 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
 
 /** Price (or value) history with a range picker and your average buying price as a line. */
 function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | null; fmt: (n: number) => string; /** EPF and PPF: the balance now. */ balance?: number }) {
+  const hidden = useHidden();
   const { today } = useFinance();
   const series = useHoldingSeries(id);
   const [range, setRange] = useState<"1m" | "3m" | "6m" | "1y">(balance != null ? "1y" : "6m");
@@ -699,8 +702,8 @@ function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | n
             </defs>
             <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
             <XAxis dataKey="date" tickFormatter={(d) => formatDate(d, "short")} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={40} />
-            <YAxis tick={tick} tickLine={false} axisLine={false} width={52} domain={["auto", "auto"]} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v >= 100 ? String(Math.round(v)) : Number(v).toFixed(1))} />
-            {cost != null && series.kind === "price" && <ReferenceLine y={cost} stroke="var(--ink-3)" strokeDasharray="4 4" label={{ value: `You bought at ${fmt(cost)}`, position: "insideTopLeft", fill: "var(--ink-3)", fontSize: 11 }} />}
+            <YAxis tick={tick} tickLine={false} axisLine={false} width={52} domain={["auto", "auto"]} tickFormatter={hidden ? hiddenTick : (v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v >= 100 ? String(Math.round(v)) : Number(v).toFixed(1))} />
+            {cost != null && series.kind === "price" && <ReferenceLine y={cost} stroke="var(--ink-3)" strokeDasharray="4 4" label={{ value: hidden ? "You bought here" : `You bought at ${fmt(cost)}`, position: "insideTopLeft", fill: "var(--ink-3)", fontSize: 11 }} />}
             <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[[series.kind === "price" ? "Price" : balance != null ? "Balance" : "Value", fmt(Number(payload[0].value))]]} /> : null)} />
             <Area type={balance != null ? "stepAfter" : "monotone"} dataKey="v" stroke={color} strokeWidth={2} fill="url(#hfill)" />
           </AreaChart>
@@ -785,16 +788,16 @@ export function HoldingDetailScreen() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[14.5px] font-medium">{i.start_date ? "Initial investment" : "Invested before tracking began"}</span>
                 <span className="block truncate text-[12px] text-ink-3">
-                  {[
+                  <MaskedText>{[
                     i.start_date ? formatDate(i.start_date, "medium") : `as of ${formatDate(i.track_from, "medium")}`,
                     i.units != null && i.avg_cost != null ? `${i.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${i.type === "mutual_fund" ? "units" : "shares"} at ${m(i.avg_cost)}` : null,
                     i.institution,
                   ]
                     .filter(Boolean)
-                    .join(" · ")}
+                    .join(" · ")}</MaskedText>
                 </span>
               </span>
-              <span className="num shrink-0 text-[14.5px] font-semibold">{m(i.invested_amount)}</span>
+              <span className="num shrink-0 text-[14.5px] font-semibold"><MaskedText>{m(i.invested_amount)}</MaskedText></span>
               <Pencil className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-hidden />
             </button>
             {txs.length > 0 && <p className="px-1 pt-1 text-[12px] text-ink-3">Later purchases and sales are listed below.</p>}

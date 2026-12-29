@@ -6,6 +6,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
+import { MaskedText } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, Field, Select } from "../ui/form";
 import { Sheet } from "../ui/sheet";
@@ -83,7 +84,7 @@ export function FixBalanceSheet({ accountId, onClose }: { accountId: string; onC
         {a && (
           <>
             <p className="text-[14px] text-ink-2">
-              This app shows <span className="num font-semibold text-ink">{formatMoney(balance, c, { decimals: true })}</span>.
+              This app shows <span className="num font-semibold text-ink"><MaskedText>{formatMoney(balance, c, { decimals: true })}</MaskedText></span>.
             </p>
             <Field label="What does your bank app show?" htmlFor="fix-actual">
               <AmountInput id="fix-actual" large autoFocus value={actual} onChange={setActual} currency={a.currency} allowNegative />
