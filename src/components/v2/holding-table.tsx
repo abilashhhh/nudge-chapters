@@ -5,7 +5,7 @@ import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { useFinance } from "@/lib/finance";
-import { formatMoney, formatPct, type MoneyContext } from "@/lib/money";
+import { formatMoney, formatPct, toBase, type MoneyContext } from "@/lib/money";
 import { useUI } from "@/lib/ui";
 import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
@@ -62,6 +62,9 @@ const unitsText = (u: number) => `${u.toLocaleString("en-IN", { maximumFractionD
 
 /** Fund and stock tables: bought at, price now, invested, value today, profit or loss. */
 function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosition>[] {
+  // Totals are in your own currency, whatever each one is held in.
+  const put = (l: InvestmentPosition[]) => l.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
+  const now = (l: InvestmentPosition[]) => l.reduce((s, p) => s + p.valueBase, 0);
   const price = (n: number | null, cur: string) => (n != null ? <Money value={n} currency={cur} decimals /> : "–");
   return [
     {
@@ -104,8 +107,13 @@ function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosit
         </span>
       ),
     },
-    { key: "i", header: "Invested", align: "right", wide: true, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} /> },
-    { key: "v", header: "Current", align: "right", main: true, cell: (p) => (
+    { key: "i", header: "Invested", align: "right", wide: true, total: (l) => <Money value={put(l)} decimals />, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} /> },
+    { key: "v", header: "Current", align: "right", main: true, total: (l) => (
+      <span className="block">
+        <Money value={now(l)} decimals />
+        <Money value={now(l) - put(l)} sign className={cn("block text-[11.5px] sm:hidden", plClass(now(l) - put(l)))} />
+      </span>
+    ), cell: (p) => (
       <span className="block">
         <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" />
         {/* Profit is a column on wider screens. */}
@@ -117,6 +125,12 @@ function marketColumns(ctx: MoneyContext, title: string): Column<InvestmentPosit
       header: "Profit / loss",
       align: "right",
       wide: true,
+      total: (l) => (
+        <span className={cn("block", plClass(now(l) - put(l)))}>
+          <Money value={now(l) - put(l)} decimals sign />
+          {put(l) > 0 && <span className="block text-[11.5px]">{formatPct(((now(l) - put(l)) / put(l)) * 100)}</span>}
+        </span>
+      ),
       cell: (p) => (
         <span className={cn("block", plClass(p.gain))}>
           <Money value={p.gain} decimals sign currency={p.investment.currency} />

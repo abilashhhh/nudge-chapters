@@ -98,6 +98,15 @@ export function LoanPlanSheet({ loanId, view: initial = "plan", onClose }: { loa
                 </tr>
               ))}
             </tbody>
+            <tfoot className="num sticky bottom-0 bg-surface">
+              <tr className="border-t-2 border-ink font-bold">
+                <td className="px-3 py-2" colSpan={2}>Total</td>
+                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.emi, 0))}</td>
+                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.principal, 0))}</td>
+                <td className="px-3 py-2 text-right">{m(state.schedule.reduce((t, s) => t + s.interest, 0))}</td>
+                <td className="hidden sm:table-cell" />
+              </tr>
+            </tfoot>
           </table>
         </div>
       ) : (

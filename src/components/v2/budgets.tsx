@@ -8,6 +8,7 @@ import { FREQUENCY_LABEL } from "@/lib/engine/defaults";
 import type { FinEvent } from "@/lib/engine/events";
 import { nextOccurrenceAfter } from "@/lib/engine/schedule";
 import { useFinance, useMonthMetrics } from "@/lib/finance";
+import { perMonth } from "@/lib/engine/schedule";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import type { RecurringRule } from "@/lib/types";
@@ -125,7 +126,19 @@ export function BudgetsScreen() {
           columns={[
             { key: "w", header: "What", cell: (r) => <Cell2 main={<span className={cn(!r.active && "line-through")}>{r.name}</span>} sub={!r.active ? "Paused" : r.kind === "transfer" ? "Move money" : undefined} /> },
             { key: "n", header: "Next", cell: (r) => (nextDate(r, today) ? formatDate(nextDate(r, today), "short") : "–") },
-            { key: "a", header: "Amount", align: "right", cell: (r) => <Money value={r.amount} decimals className="font-semibold" /> },
+            {
+              key: "a",
+              header: "Amount",
+              align: "right",
+              // Bills repeat at different times, so they are added up per month. Moving your own money isn't spending.
+              total: (l) => (
+                <span className="block">
+                  <Money value={l.reduce((s, r) => s + (r.active && r.kind === "expense" ? r.amount * perMonth(r.frequency, r.interval_days) : 0), 0)} decimals />
+                  <span className="block text-[11.5px] font-normal text-ink-3">bills a month</span>
+                </span>
+              ),
+              cell: (r) => <Money value={r.amount} decimals className="font-semibold" />,
+            },
           ]}
           details={(r) => (
             <Details
@@ -162,7 +175,7 @@ export function BudgetsScreen() {
           columns={[
             { key: "w", header: "What", cell: (r) => <Cell2 main={r.name} /> },
             { key: "d", header: "Date", cell: (r) => formatDate(r.start_date, "short") },
-            { key: "a", header: "Amount", align: "right", cell: (r) => <Money value={r.amount} decimals projected={r.start_date > today} className="font-semibold" /> },
+            { key: "a", header: "Amount", align: "right", total: (l) => <Money value={l.reduce((s, r) => s + r.amount, 0)} decimals projected={l.some((r) => r.start_date > today)} />, cell: (r) => <Money value={r.amount} decimals projected={r.start_date > today} className="font-semibold" /> },
           ]}
           details={(r) => (
             <Details

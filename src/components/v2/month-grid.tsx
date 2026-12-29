@@ -232,7 +232,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
         rows.push(line(g.label, g.total.label, undefined, g.total.cells, true) as never);
         for (const r of g.rows) rows.push(line("", r.label, r.note, r.cells) as never);
       }
-      if (grandLabel && data.groups.length > 1) rows.push(line(grandLabel, "", undefined, data.grand, true) as never);
+      if (grandLabel) rows.push(line(grandLabel, "", undefined, data.grand, true) as never);
       const blob = await writeExcelFile(rows as never, { stickyRowsCount: 1, stickyColumnsCount: 1 } as never).toBlob();
       downloadBlob(blob, `${exportName}-${months[0]}-to-${months.at(-1)}.xlsx`);
     } catch (e) {
@@ -564,7 +564,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
               );
             })}
           </tbody>
-          {grandLabel && data.groups.length > 1 && (
+          {grandLabel && (
             <tfoot className="num">
               <tr className="border-t-2 border-ink">
                 <th scope="row" className={cn(nameCls, "px-3 py-2.5 text-left text-[13.5px] font-bold")}>
