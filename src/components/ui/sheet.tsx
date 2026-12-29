@@ -168,7 +168,7 @@ export function Sheet({
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === "string" ? title : undefined}
-        className="sheet-page animate-fade fixed inset-0 z-50 flex flex-col bg-paper lg:left-60"
+        className="sheet-page animate-fade fixed inset-0 z-50 flex flex-col bg-paper transition-[left] duration-200 lg:left-[var(--sidebar-w)]"
       >
         <header className="border-b border-line bg-surface/95 pt-[env(safe-area-inset-top)] backdrop-blur">
           <div className={cn("mx-auto flex w-full items-center gap-3 px-4 py-3 sm:px-6", inner)}>

@@ -45,9 +45,9 @@ export function BmcFloating({ hidden }: { hidden?: boolean }) {
 
 export function SupportNavLink({ onClick }: { onClick?: () => void }) {
   return (
-    <Link href="/support" onClick={onClick} className="flex items-center gap-3 rounded-xl px-3 py-2 text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink">
-      <Coffee className="h-[18px] w-[18px]" aria-hidden />
-      Support {APP_NAME}
+    <Link href="/support" onClick={onClick} title={`Support ${APP_NAME}`} className="flex min-h-[37px] items-center gap-3 whitespace-nowrap rounded-xl px-3 py-2 text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink rail:justify-center">
+      <Coffee className="h-[18px] w-[18px] shrink-0" aria-hidden />
+      <span className="rail:sr-only">Support {APP_NAME}</span>
     </Link>
   );
 }
