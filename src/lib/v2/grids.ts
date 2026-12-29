@@ -7,7 +7,7 @@
 import { addDays, formatDate, monthKey } from "../dates";
 import { dueDateFor, isPending, statementDateOnOrAfter, SETTLED, type FinEvent } from "../engine/events";
 import type { Positions } from "../engine/ledger";
-import { personKey } from "../engine/reimburse";
+import { personKey, type ReimbursementGroup } from "../engine/reimburse";
 import { round2 } from "../money";
 import type { Dataset, ISODate, Lending } from "../types";
 
@@ -500,10 +500,31 @@ export function loanGrid(ds: Dataset, positions: Positions, events: FinEvent[], 
 /** A repayment with no expected date: the engine has no event for it, so tapping it opens "money received". */
 export const OPEN_LENDING = "lend-open:";
 
+/**
+ * People owe me groups where only money past a due date you set counts as late. The engine takes the day you lent
+ * it as the due date when there is none, so everything undated would read as late (or due that day).
+ */
+export function withDueDates(groups: ReimbursementGroup[], today: ISODate): (ReimbursementGroup & { undated: boolean })[] {
+  return groups.map((g) => {
+    const left = g.items.filter((i) => i.outstanding > 0.5);
+    const dated = left.filter((i) => i.lending.expected_date);
+    const overdue = round2(dated.filter((i) => i.lending.expected_date! < today).reduce((s, i) => s + i.outstanding, 0));
+    const next = dated.filter((i) => i.lending.expected_date! >= today).sort((a, b) => (a.lending.expected_date! < b.lending.expected_date! ? -1 : 1))[0];
+    return {
+      ...g,
+      overdue,
+      scheduled: round2(g.outstanding - overdue),
+      next: next ? { date: next.lending.expected_date!, amount: next.outstanding } : null,
+      status: g.status === "overdue" || g.status === "active" ? (overdue > 0.5 ? "overdue" : "active") : g.status,
+      undated: left.length > 0 && !dated.length,
+    };
+  });
+}
+
 /** The months of the People owe me table, starting earlier when someone hasn't paid a due from an earlier month (up to a year back). */
-export function fromOldestDue(months: string[], ds: Dataset, positions: Positions, today: ISODate): string[] {
+export function fromOldestDue(months: string[], ds: Dataset, positions: Positions, today: ISODate, separate = false): string[] {
   const oldest = ds.lendings
-    .filter((l) => l.direction === "lent" && !l.track_separately && l.expected_date && l.expected_date < today && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5)
+    .filter((l) => l.direction === "lent" && !!l.track_separately === separate && l.expected_date && l.expected_date < today && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5)
     .map((l) => monthKey(l.expected_date!))
     .sort()[0];
   if (!oldest || !months.length || oldest >= months[0]) return months;
@@ -518,11 +539,11 @@ export function fromOldestDue(months: string[], ds: Dataset, positions: Position
  * "Still to get" adds up to the same money as the People owe me list.
  *
  * Late money shows in the month it was due (see `fromOldestDue`). Money lent without a date is still owed now, so
- * it sits in the current month, marked "No date set".
+ * it sits in the current month, marked "No date set", but isn't called late. `separate`: people tracked separately.
  */
-export function owedGrid(ds: Dataset, positions: Positions, events: FinEvent[], months: string[], today: ISODate): MonthGridData {
+export function owedGrid(ds: Dataset, positions: Positions, events: FinEvent[], months: string[], today: ISODate, separate = false): MonthGridData {
   const cur = monthKey(today);
-  const lent = new Map(ds.lendings.filter((l) => l.direction === "lent" && !l.track_separately).map((l) => [l.id, l]));
+  const lent = new Map(ds.lendings.filter((l) => l.direction === "lent" && !!l.track_separately === separate).map((l) => [l.id, l]));
   const received: FinEvent[] = [];
   const open: FinEvent[] = [];
   const base = (l: Lending, date: ISODate, amount: number) => ({
@@ -578,6 +599,13 @@ export function owedGrid(ds: Dataset, positions: Positions, events: FinEvent[], 
   };
 
   const group = (id: string, label: string, evs: FinEvent[], monthOf?: (e: FinEvent) => string): GridGroup | null => {
+    // Without a due date nothing is late: only what does have one decides the status.
+    const cells = (list: FinEvent[]) => {
+      const out = cellsFrom(list, months, today, monthOf);
+      const c = out[cur];
+      if (c && list.some(undated)) c.status = cellStatus(list.filter((e) => !undated(e) && (monthOf ? monthOf(e) : monthKey(e.date)) === cur), today);
+      return out;
+    };
     const people = new Map<string, { person: string; evs: FinEvent[] }>();
     for (const e of evs) {
       const person = personKey(lent.get(e.lendingId!)!.person);
@@ -586,7 +614,7 @@ export function owedGrid(ds: Dataset, positions: Positions, events: FinEvent[], 
       people.set(person.toLowerCase(), p);
     }
     const rows: GridRow[] = [...people.values()]
-      .map((p) => ({ id: `${id}:${p.person.toLowerCase()}`, label: p.person, hint: monthOf ? hintFor(p.evs) : undefined, cells: cellsFrom(p.evs, months, today, monthOf), ref: { kind: "person" as const, id: p.person } }))
+      .map((p) => ({ id: `${id}:${p.person.toLowerCase()}`, label: p.person, hint: monthOf ? hintFor(p.evs) : undefined, cells: cells(p.evs), ref: { kind: "person" as const, id: p.person } }))
       .filter((r) => Object.keys(r.cells).length)
       .sort((a, b) => rowTotal(b.cells, months) - rowTotal(a.cells, months));
     return rows.length ? { id, label, total: { id: `${id}-total`, label: "All people", cells: sumCells(rows.map((r) => r.cells), months) }, rows } : null;

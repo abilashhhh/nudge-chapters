@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, Landmark, Plus, Users } from "lucide-react";
+import { AlertTriangle, CalendarOff, Check, Landmark, Plus, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
@@ -11,13 +11,13 @@ import { formatMoney, formatPct } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
-import { fromOldestDue, owedGrid } from "@/lib/v2/grids";
+import { fromOldestDue, owedGrid, withDueDates } from "@/lib/v2/grids";
 import type { Account } from "@/lib/types";
 import { TxRow } from "../event-row";
 import { Money } from "../money";
 import { Button } from "../ui/button";
 import { Field, Select } from "../ui/form";
-import { EmptyState, Tabs } from "../ui/misc";
+import { EmptyState, Segmented, Tabs } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { MonthGrid, useGridMonths, useGridRange } from "./month-grid";
 import { CardStrip, SummaryStrip, TabTop } from "./holding-list";
@@ -209,24 +209,28 @@ async function setTracked(ids: string[], separate: boolean) {
 }
 
 function Owed() {
-  const { ds, positions, today, events: nearEvents, ctx } = useFinance();
+  const { ds, positions, today, events: nearEvents } = useFinance();
+  // Tracked separately (e.g. someone repaying an EMI on your card): shown on its own, not counted in "People owe me".
+  const [apart, setApart] = useState(false);
+  const counted = useMemo(() => withDueDates(reimbursements(ds, positions, today, nearEvents), today), [ds, positions, today, nearEvents]);
+  const separate = useMemo(() => withDueDates(reimbursements(ds, positions, today, nearEvents, true).filter((g) => g.outstanding > 0.5 || g.loans.length), today), [ds, positions, today, nearEvents]);
+  const showApart = separate.length > 0 && (apart || !counted.length);
+  const groups = showApart ? separate : counted;
   const base = useGridMonths();
   const offset = useGridRange((s) => s.offset);
-  const months = useMemo(() => (offset === 0 ? fromOldestDue(base, ds, positions, today) : base), [base, offset, ds, positions, today]);
+  const months = useMemo(() => (offset === 0 ? fromOldestDue(base, ds, positions, today, showApart) : base), [base, offset, ds, positions, today, showApart]);
   const events = useRangeEvents(months);
-  const groups = useMemo(() => reimbursements(ds, positions, today, nearEvents), [ds, positions, today, nearEvents]);
-  // Tracked separately (e.g. someone repaying an EMI on your card): kept here, not counted in "People owe me".
-  const separate = useMemo(() => reimbursements(ds, positions, today, nearEvents, true).filter((g) => g.outstanding > 0.5 || g.loans.length), [ds, positions, today, nearEvents]);
-  const data = useMemo(() => owedGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
+  const data = useMemo(() => owedGrid(ds, positions, events, months, today, showApart), [ds, positions, events, months, today, showApart]);
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
   // Until a view is picked here, keep the look chosen earlier with the old list / tiles switch.
-  const choice = useView("owed", LIST_CARDS_BOTH, ds.profile.preferences?.listViews?.["People who owe me"] === "tiles" ? "cards" : "list");
+  const choice = useView("owed", LIST_CARDS, ds.profile.preferences?.listViews?.["People who owe me"] === "tiles" ? "cards" : "list");
+  const table = useTableOn("owed");
   const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
   const late = sum((g) => g.overdue);
   const ui = useUI.getState();
   const STATUS = { active: "upcoming", completed: "paid", overdue: "late", written_off: "skipped" } as const;
 
-  if (!groups.length && !separate.length) {
+  if (!groups.length) {
     return (
       <EmptyState
         icon={Users}
@@ -241,94 +245,86 @@ function Owed() {
     );
   }
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <TabTop
-          items={[
-            { label: "Still to get", value: <Money value={sum((g) => g.outstanding)} /> },
-            ...(late > 0.5 ? [{ label: "Late", value: <Money value={late} />, tone: "text-danger" }] : []),
-            { label: "Got back", value: <Money value={sum((g) => g.received)} /> },
-          ]}
-        >
+    <div>
+      <TabTop
+        items={[
+          { label: "Still to get", value: <Money value={sum((g) => g.outstanding)} />, note: showApart ? "Not in your totals" : undefined },
+          ...(late > 0.5 ? [{ label: "Late", value: <Money value={late} />, tone: "text-danger" }] : []),
+          { label: "Got back", value: <Money value={sum((g) => g.received)} /> },
+        ]}
+      >
+        <div className="flex flex-wrap items-center gap-2">
           <ViewSwitch choice={choice} />
-          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent" })}>
-            I lent money
-          </Button>
-        </TabTop>
-        <div className="flex flex-col gap-3">
-        {([...(choice.cards ? ["tiles"] : []), ...(choice.list ? ["list"] : [])] as Look[]).map((look) => <DataTable
-          key={look}
-          look={look}
-          label="People who owe me"
-          rows={groups}
-          rowKey={(g) => g.key}
-          columns={[
-            {
-              key: "p",
-              header: "Person",
-              cell: (g) => (
-                <Cell2
-                  icon={<EntityIcon kind="person" name={g.person} />}
-                  main={g.person}
-                  sub={
-                    g.cardRisk ? (
-                      <span className="inline-flex items-center gap-1 text-warn">
-                        <AlertTriangle className="h-3 w-3" aria-hidden /> You pay first
-                      </span>
-                    ) : (
-                      <StatusText status={STATUS[g.status]} incoming className="text-[11.5px]" />
-                    )
-                  }
-                />
-              ),
-            },
-            { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
-            { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
-          ]}
-          details={(g) => <OwedDetails g={g} onRepay={() => setRepay(g)} />}
-        />)}
+          <TableButton choice={table} />
         </div>
-      </div>
-      <div>
-        <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
-        <MonthGrid
-          data={data}
-          nameHeader="Person"
-          forHeader={null}
-          grandLabel={null}
-          openGroups={["people"]}
-          oldestFirst
-          exportName="people-owe-me"
-          incoming
-          onRow={(row) => {
-            const g = groups.find((x) => x.person.toLowerCase() === row.ref?.id.toLowerCase());
-            if (g) setRepay(g);
-          }}
-          empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No repayments expected in these months.</p>}
-          footnote="An EMI on your card that someone else pays for is linked here automatically (the “For” column in Credit cards)."
+        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent", ...(showApart ? { track_separately: true } : {}) })}>
+          I lent money
+        </Button>
+      </TabTop>
+      {separate.length > 0 && counted.length > 0 && (
+        <Segmented
+          size="sm"
+          className="mb-3"
+          value={showApart ? "apart" : "counted"}
+          onChange={(v) => setApart(v === "apart")}
+          options={[
+            { id: "counted", label: "In my totals" },
+            { id: "apart", label: `Tracked separately (${separate.length})` },
+          ]}
         />
-      </div>
-      {separate.length > 0 && (
-        <section aria-label="Tracked separately">
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-[16px] font-semibold">Tracked separately</h2>
-              <p className="text-[12.5px] text-ink-3">Not counted in your totals.</p>
-            </div>
-            <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent", track_separately: true })}>
-              Add
-            </Button>
-          </div>
-          <DataTable
-            label="Tracked separately"
-            rows={separate}
-            rowKey={(g) => g.key}
-            columns={[
-              { key: "p", header: "Person", cell: (g) => <Cell2 icon={<EntityIcon kind="person" name={g.person} />} main={g.person} sub={g.status === "active" ? g.description : <StatusText status={STATUS[g.status]} incoming className="text-[11.5px]" />} /> },
-              { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
-              { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
-            ]}
-            details={(g) => <OwedDetails g={g} separate onRepay={() => setRepay(g)} />}
+      )}
+      <DataTable
+        key={showApart ? "apart" : "counted"}
+        look={choice.cards ? "tiles" : "list"}
+        label={showApart ? "Tracked separately" : "People who owe me"}
+        rows={groups}
+        rowKey={(g) => g.key}
+        columns={[
+          {
+            key: "p",
+            header: "Person",
+            cell: (g) => (
+              <Cell2
+                icon={<EntityIcon kind="person" name={g.person} />}
+                main={g.person}
+                sub={
+                  g.cardRisk ? (
+                    <span className="inline-flex items-center gap-1 text-warn">
+                      <AlertTriangle className="h-3 w-3" aria-hidden /> You pay first
+                    </span>
+                  ) : g.undated ? (
+                    <span className="inline-flex items-center gap-1 text-[11.5px] font-medium text-ink-3">
+                      <CalendarOff className="h-3.5 w-3.5" aria-hidden /> No due date
+                    </span>
+                  ) : (
+                    <StatusText status={STATUS[g.status]} incoming className="text-[11.5px]" />
+                  )
+                }
+              />
+            ),
+          },
+          { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
+          { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
+        ]}
+        details={(g) => <OwedDetails g={g} separate={showApart} onRepay={() => setRepay(g)} />}
+      />
+      {table.on && (
+        <section aria-label="When they should pay back" className="mt-6">
+          <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
+          <MonthGrid
+            data={data}
+            nameHeader="Person"
+            forHeader={null}
+            grandLabel={null}
+            openGroups={["people"]}
+            oldestFirst
+            exportName="people-owe-me"
+            incoming
+            onRow={(row) => {
+              const g = groups.find((x) => x.person.toLowerCase() === row.ref?.id.toLowerCase());
+              if (g) setRepay(g);
+            }}
+            empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No repayments expected in these months.</p>}
           />
         </section>
       )}
