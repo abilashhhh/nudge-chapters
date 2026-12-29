@@ -248,10 +248,10 @@ function Chits() {
         rowKey={(cp) => cp.chit.id}
         columns={[
           { key: "n", header: "Chit", cell: (cp) => <Cell2 icon={<EntityIcon kind="chit" name={cp.chit.name} />} main={cp.chit.name} sub={`${cp.summary.paidCount} of ${cp.chit.installments} paid`} /> },
-          { key: "mo", header: "Monthly", align: "right", wide: true, tableOnly: true, cell: (cp) => m(cp.chit.monthly_contribution) },
+          { key: "mo", header: "Monthly", align: "right", wide: true, tableOnly: true, total: (l) => m(l.reduce((s, cp) => s + cp.chit.monthly_contribution, 0)), cell: (cp) => m(cp.chit.monthly_contribution) },
           { key: "e", header: "Ends", align: "right", wide: true, tableOnly: true, cell: (cp) => formatDate(cp.endDate, "medium") },
-          { key: "d", header: "Dividend", align: "right", wide: true, cell: (cp) => <span className="text-ok">{m(cp.summary.auctionSavings)}</span> },
-          { key: "p", header: "Paid so far", align: "right", cell: (cp) => <span className="font-semibold">{m(cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0))}</span> },
+          { key: "d", header: "Dividend", align: "right", wide: true, total: (l) => <span className="text-ok">{m(l.reduce((s, cp) => s + cp.summary.auctionSavings, 0))}</span>, cell: (cp) => <span className="text-ok">{m(cp.summary.auctionSavings)}</span> },
+          { key: "p", header: "Paid so far", align: "right", total: (l) => m(l.reduce((s, cp) => s + cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0), 0)), cell: (cp) => <span className="font-semibold">{m(cp.summary.actualPaid + (cp.summary.unrecordedEstimate || 0))}</span> },
         ]}
         details={(cp) => {
           const c = cp.chit;
@@ -301,6 +301,9 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
   const ui = useUI.getState();
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   const pf = (p: InvestmentPosition) => providentFigures(p, ds.transactions, today);
+  const putIn = (p: InvestmentPosition) => (isProvident(p.investment.type) ? pf(p).putIn : p.invested);
+  // Column totals, in your own currency.
+  const sum = (f: (p: InvestmentPosition) => number) => (l: InvestmentPosition[]) => l.reduce((s, p) => s + toBase(f(p), p.investment.currency, ctx), 0);
   const market = section === "stocks";
   const choice = useView(market ? "holdings" : meta.table, { fallback: section === "epf" ? "cards" : "list" });
   const sorted = useMemo(() => [...list].sort((a, b) => b.valueBase - a.valueBase), [list]);
@@ -351,15 +354,15 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
                 { key: "n", header: "Name", cell: (p) => <Cell2 icon={<EntityIcon kind="saving" name={p.investment.name} />} main={p.investment.name} sub={INVESTMENT_TYPE_LABEL[p.investment.type] ?? "Other"} /> },
                 ...(section === "epf"
                   ? [
-                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={isProvident(p.investment.type) ? pf(p).putIn : p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                      { key: "o", header: "Taken out", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={pf(p).takenOut} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                      { key: "g", header: "Interest", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, total: (l: InvestmentPosition[]) => <Money value={sum(putIn)(l)} decimals />, cell: (p: InvestmentPosition) => <Money value={putIn(p)} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "o", header: "Taken out", align: "right" as const, wide: true, total: (l: InvestmentPosition[]) => <Money value={sum((p) => pf(p).takenOut)(l)} decimals />, cell: (p: InvestmentPosition) => <Money value={pf(p).takenOut} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Interest", align: "right" as const, wide: true, total: (l: InvestmentPosition[]) => <Money value={sum((p) => p.gain)(l)} decimals />, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals currency={p.investment.currency} className="text-ink-2" /> },
                     ]
                   : [
-                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                      { key: "g", header: "Profit / loss", align: "right" as const, wide: true, tableOnly: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals sign currency={p.investment.currency} className={plClass(p.gain)} /> },
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, total: (l: InvestmentPosition[]) => <Money value={sum((p) => p.invested)(l)} decimals />, cell: (p: InvestmentPosition) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Profit / loss", align: "right" as const, wide: true, tableOnly: true, total: (l: InvestmentPosition[]) => <Money value={sum((p) => p.gain)(l)} decimals sign className={plClass(sum((p) => p.gain)(l))} />, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals sign currency={p.investment.currency} className={plClass(p.gain)} /> },
                     ]),
-                { key: "v", header: "Value today", align: "right", cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
+                { key: "v", header: "Value today", align: "right", total: (l) => <Money value={l.reduce((s, p) => s + p.valueBase, 0)} decimals />, cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
           ]
         }
         details={(p) => {
@@ -368,7 +371,7 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
           return (
             <Details
               items={[
-                ["Money put in", m(isProvident(i.type) ? pf(p).putIn : p.invested)],
+                ["Money put in", m(putIn(p))],
                 ...((isProvident(i.type)
                   ? [
                       ["Taken out", m(pf(p).takenOut)],

@@ -145,9 +145,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh overflow-x-clip">
       {/* Desktop sidebar */}
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-[var(--sidebar-w)] flex-col overflow-x-clip border-r border-line bg-surface py-5 transition-[width] duration-200 lg:flex">
-        <Link href="/" onClick={closeAllSheets} className="mb-5 flex shrink-0 pl-6 pr-2 rail:justify-center rail:px-0" aria-label={`${APP_NAME} home`}>
-          <Brand size="md" className="whitespace-nowrap" textClassName="rail:hidden" />
-        </Link>
+        {/* Logo with the collapse button beside it; collapsed, the button sits under the logo. */}
+        <div className="mb-5 flex shrink-0 items-center justify-between pl-6 pr-2 rail:flex-col rail:gap-3 rail:px-0">
+          <Link href="/" onClick={closeAllSheets} className="flex min-w-0" aria-label={`${APP_NAME} home`}>
+            <Brand size="sm" className="whitespace-nowrap" textClassName="rail:hidden" />
+          </Link>
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-2 hover:bg-surface-3/70 hover:text-ink"
+          >
+            {collapsed ? <PanelLeftOpen className="h-5 w-5" aria-hidden /> : <PanelLeftClose className="h-5 w-5" aria-hidden />}
+          </button>
+        </div>
         {/* The list scrolls on short screens; the bottom links stay put. */}
         <nav ref={sideRef} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-3 [scrollbar-color:var(--line-strong)_transparent] [scrollbar-width:thin]" aria-label="Main">
           {(fullNav ? sideNavGroups : [{ title: null, items: sideNav }]).map((g, gi) => (
@@ -180,16 +193,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </nav>
         <div className="mx-3 mt-3 flex shrink-0 flex-col gap-0.5 border-t border-line pt-3">
           {BMC_URL && <SupportNavLink />}
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-expanded={!collapsed}
-            title={collapsed ? "Expand sidebar" : undefined}
-            className={cn("flex min-h-[37px] items-center gap-3 whitespace-nowrap rounded-xl px-3 text-left text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink rail:justify-center", fullNav ? "py-1.5" : "py-2")}
-          >
-            {collapsed ? <PanelLeftOpen className="h-[18px] w-[18px] shrink-0" aria-hidden /> : <PanelLeftClose className="h-[18px] w-[18px] shrink-0" aria-hidden />}
-            <span className="rail:sr-only">{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
-          </button>
           <button type="button" onClick={signOut} title={collapsed ? (repo?.kind === "local" ? "Leave demo" : "Sign out") : undefined} className={cn("flex min-h-[37px] items-center gap-3 whitespace-nowrap rounded-xl px-3 text-left text-[14px] text-ink-2 hover:bg-surface-3/70 hover:text-ink rail:justify-center", fullNav ? "py-1.5" : "py-2")}>
             <LogOut className="h-[18px] w-[18px] shrink-0" aria-hidden />
             <span className="rail:sr-only">{repo?.kind === "local" ? "Leave demo" : "Sign out"}</span>

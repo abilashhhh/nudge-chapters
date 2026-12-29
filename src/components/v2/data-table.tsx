@@ -21,6 +21,8 @@ export interface Column<T> {
   className?: string;
   /** Shown in the table only: the list and cards leave it to the details. */
   tableOnly?: boolean;
+  /** This column's cell in the table's Total row. Leave out where a sum means nothing (prices, dates, averages). */
+  total?: (rows: T[]) => ReactNode;
 }
 
 export interface DataTableProps<T> {
@@ -31,7 +33,7 @@ export interface DataTableProps<T> {
   details?: (row: T) => ReactNode;
   /** Opens the row somewhere else (a page or a sheet) instead of unfolding details. */
   onRow?: (row: T) => void;
-  /** Cells for a total row, one per column (null for empty). */
+  /** A total row for every look, one cell per column (null for empty). For the table alone, give columns a `total`. */
   footer?: (ReactNode | null)[];
   label: string;
   rowClassName?: (row: T) => string | undefined;
@@ -87,6 +89,7 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
   const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
   const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
   const tap = onRow || details ? (r: T, k: string) => (onRow ? onRow(r) : setOpen(open === k ? null : k)) : undefined;
+  const totals = footer ?? (columns.some((c) => c.total) ? columns.map((c, i) => c.total?.(rows) ?? (i === 0 ? "Total" : null)) : undefined);
   const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
 
   if (look === "tiles") {
@@ -237,12 +240,12 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
             );
           })}
         </tbody>
-        {footer && (
+        {totals && (
           <tfoot className="num">
-            <tr className="border-t-2 border-ink font-bold">
+            <tr className="border-t-2 border-ink align-top font-bold">
               {columns.map((c, i) => (
                 <td key={c.key} className={cn("px-3 py-2.5", c.align === "right" && "text-right", hide(c))}>
-                  {footer[i]}
+                  {totals[i]}
                 </td>
               ))}
               {rowAction && <td />}

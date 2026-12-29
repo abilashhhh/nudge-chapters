@@ -512,11 +512,11 @@ function ActivityTable({ report, onOpen }: { report: MonthReport; onOpen: (h: Ha
             </span>
           ),
         },
-        { key: "d", header: "Done", align: "right", cell: (p) => p.tally.completed },
-        { key: "m", header: "Missed", align: "right", cell: (p) => p.tally.missed },
-        { key: "s", header: "Skipped", align: "right", wide: true, cell: (p) => p.tally.skipped },
+        { key: "d", header: "Done", align: "right", total: (l) => l.reduce((s, p) => s + p.tally.completed, 0), cell: (p) => p.tally.completed },
+        { key: "m", header: "Missed", align: "right", total: (l) => l.reduce((s, p) => s + p.tally.missed, 0), cell: (p) => p.tally.missed },
+        { key: "s", header: "Skipped", align: "right", wide: true, total: (l) => l.reduce((s, p) => s + p.tally.skipped, 0), cell: (p) => p.tally.skipped },
         { key: "b", header: "Best run", align: "right", wide: true, cell: (p) => p.bestStreak },
-        { key: "c", header: "Completion", align: "right", main: true, cell: (p) => <span className="font-semibold">{pctText(p.tally.rate)}</span> },
+        { key: "c", header: "Completion", align: "right", main: true, total: () => pctText(report.tally.rate), cell: (p) => <span className="font-semibold">{pctText(p.tally.rate)}</span> },
       ]}
     />
   );
