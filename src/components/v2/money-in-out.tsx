@@ -58,7 +58,7 @@ export function MoneyInOut({ month }: { month: string }) {
           <h2 id="v2-inout" className="text-[16px] font-semibold">
             Spent &amp; earned
           </h2>
-          <p className="text-[12.5px] text-ink-3">{formatMonthLong(month)} · what you&apos;ve recorded</p>
+          <p className="text-[12.5px] text-ink-3">{formatMonthLong(month)}</p>
         </div>
         <div className="flex gap-1.5">
           <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => ui.openTx({ type: side === "spent" ? "expense" : "income" })}>
@@ -120,7 +120,7 @@ export function MoneyInOut({ month }: { month: string }) {
 
       {list.length === 0 ? (
         <p className="px-4 py-5 text-[14px] text-ink-2 sm:px-5">
-          {side === "spent" ? "No spending recorded" : "No income recorded"} in {formatMonthLong(month)}. Use + to add one.
+          {side === "spent" ? "No spending recorded" : "No income recorded"} in {formatMonthLong(month)}.
         </p>
       ) : (
         <ul className="mt-2 divide-y divide-line">

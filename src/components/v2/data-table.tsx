@@ -5,7 +5,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useStore } from "@/lib/store";
 
-type Look = "list" | "tiles";
+export type Look = "list" | "tiles";
 
 /** List or tiles for one list, saved with your settings (per list), so it stays as you left it. */
 function useLook(key: string): [Look, (l: Look) => void] {
@@ -50,6 +50,8 @@ export interface Column<T> {
   align?: "right";
   /** Hide on phones (the value stays available in the row's details). */
   wide?: boolean;
+  /** In the tiles look, leave this out for a row with nothing to show. */
+  empty?: (row: T) => boolean;
   /** In the tiles look, the big number on each tile (default: the last right-aligned column). */
   main?: boolean;
   className?: string;
@@ -69,7 +71,7 @@ export function DataTable<T>({
   rowClassName,
   initiallyOpen,
   noLookToggle,
-  look: forced,
+  look: fixedLook,
   rowAction,
 }: {
   rows: T[];
@@ -84,17 +86,17 @@ export function DataTable<T>({
   initiallyOpen?: string | null;
   /** Lists where tiles make no sense (e.g. one-line totals). */
   noLookToggle?: boolean;
-  /** The page has its own switch: show this look and no toggle here. */
+  /** Set by the screen when it has its own List / Cards choice; hides the toggle here. */
   look?: Look;
   /** A small always-visible button per row (e.g. Edit), outside the tap-to-open area. */
   rowAction?: (row: T) => ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
   const [savedLook, setLook] = useLook(label);
-  const look = forced ?? savedLook;
+  const look = fixedLook ?? savedLook;
   const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
   const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
-  const toggle = !noLookToggle && !forced && rows.length > 0 && (
+  const toggle = !noLookToggle && !fixedLook && rows.length > 0 && (
     <div className="mb-2 flex justify-end">
       <LookToggle value={look} onChange={setLook} label={label} />
     </div>
@@ -111,6 +113,7 @@ export function DataTable<T>({
           {rows.map((r) => {
             const k = rowKey(r);
             const isOpen = open === k;
+            const extra = others.filter((c) => !c.empty?.(r));
             return (
               <li key={k} className={cn("relative rounded-2xl border border-line bg-surface", isOpen && "sm:col-span-2 lg:col-span-3", rowClassName?.(r))}>
                 {rowAction && <div className="absolute right-9 top-2.5">{rowAction(r)}</div>}
@@ -120,9 +123,9 @@ export function DataTable<T>({
                     {details && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
                   </span>
                   {main && <span className="num mt-2 block text-[20px] font-semibold leading-tight">{main.cell(r)}</span>}
-                  {others.length > 0 && (
+                  {extra.length > 0 && (
                     <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
-                      {others.map((c) => (
+                      {extra.map((c) => (
                         <span key={c.key} className="min-w-0">
                           <span className="block text-ink-3">{c.header}</span>
                           <span className="num block truncate text-ink">{c.cell(r)}</span>

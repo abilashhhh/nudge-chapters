@@ -11,7 +11,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
-import { monthRange, orderForMonth, rowTotal, type GridCell, type GridGroup, type GridRow, type MonthGridData } from "@/lib/v2/grids";
+import { monthRange, OPEN_LENDING, orderForMonth, rowTotal, type GridCell, type GridGroup, type GridRow, type MonthGridData } from "@/lib/v2/grids";
 import { Money } from "../money";
 import { Button } from "../ui/button";
 import { Sheet } from "../ui/sheet";
@@ -90,6 +90,13 @@ export function openCell(cell: GridCell | undefined): boolean {
     if (t) useUI.getState().openTx(null, t);
     return true;
   }
+  if (key.startsWith(OPEN_LENDING)) {
+    // Lent without a date: nothing is planned, so go straight to recording the money received.
+    const id = key.slice(OPEN_LENDING.length);
+    const t = cell.eventKeys.length === 1 ? cell.amount : undefined;
+    useUI.getState().openTx({ type: "lend_repayment", lending_id: id, ...(t ? { amount: t } : {}) });
+    return true;
+  }
   useUI.getState().openEvent(key);
   return true;
 }
@@ -153,8 +160,12 @@ export interface MonthGridProps {
   nameHeader: string;
   /** Header of the second column. Hidden when null. */
   forHeader?: string | null;
-  /** Label of the grand-total row. */
-  grandLabel?: string;
+  /** Label of the grand-total row. Null hides it (when the groups shouldn't be added together). */
+  grandLabel?: string | null;
+  /** One month at a time opens on the oldest month with something left, not this month or later. */
+  oldestFirst?: boolean;
+  /** Groups that start open instead of folded. */
+  openGroups?: string[];
   onRow?: (row: GridRow, group: GridGroup) => void;
   /** Tapping a group's icon (e.g. a card's picture) opens it. */
   onGroup?: (group: GridGroup) => void;
@@ -179,14 +190,14 @@ export interface MonthGridProps {
   footnote?: ReactNode;
 }
 
-export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, month, as, footnote }: MonthGridProps) {
+export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", openGroups, oldestFirst, onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, month, as, footnote }: MonthGridProps) {
   const { today, ctx } = useFinance();
   const range = useGridRange();
   const phone = usePhone();
   const gp = useGridPrefs(phone);
   const view = as ?? gp.view;
   const cur = monthKey(today);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries((openGroups ?? []).map((id) => [id, true])));
   const [peek, setPeek] = useState<{ g: GridGroup; m: string } | null>(null);
   const months = data.months;
   // The column to mark: the month picked at the top, else this month.
@@ -221,7 +232,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
         rows.push(line(g.label, g.total.label, undefined, g.total.cells, true) as never);
         for (const r of g.rows) rows.push(line("", r.label, r.note, r.cells) as never);
       }
-      if (data.groups.length > 1) rows.push(line(grandLabel, "", undefined, data.grand, true) as never);
+      if (grandLabel && data.groups.length > 1) rows.push(line(grandLabel, "", undefined, data.grand, true) as never);
       const blob = await writeExcelFile(rows as never, { stickyRowsCount: 1, stickyColumnsCount: 1 } as never).toBlob();
       downloadBlob(blob, `${exportName}-${months[0]}-to-${months.at(-1)}.xlsx`);
     } catch (e) {
@@ -315,7 +326,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
 
   if (view === "list") {
     // Opens on the first month that still has something to pay (this month, or next once this one is all paid).
-    const firstOpen = months.find((m) => m >= cur && monthOpen(data, m));
+    const firstOpen = months.find((m) => (oldestFirst || m >= cur) && monthOpen(data, m));
     const lm = month && months.includes(month) ? month : range.listMonth && months.includes(range.listMonth) ? range.listMonth : firstOpen ?? (months.includes(cur) ? cur : months[0]);
     // Still to pay this month first, then paid (earliest due / biggest first).
     const withAmount = orderForMonth(data.groups.filter((g) => g.total.cells[lm] && Math.abs(g.total.cells[lm].amount) > 0.005), lm);
@@ -339,7 +350,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
             </button>
           ))}
         </div>}
-        {data.groups.length > 1 && !as && (
+        {grandLabel && !as && data.groups.length > 1 && (
           <div className="mb-2 flex items-center justify-between rounded-xl bg-inverse px-4 py-2 text-on-inverse">
             <span className="text-[14px] font-semibold">
               {grandLabel} · {monthLabel(lm)}
@@ -553,7 +564,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
               );
             })}
           </tbody>
-          {data.groups.length > 1 && (
+          {grandLabel && data.groups.length > 1 && (
             <tfoot className="num">
               <tr className="border-t-2 border-ink">
                 <th scope="row" className={cn(nameCls, "px-3 py-2.5 text-left text-[13.5px] font-bold")}>
@@ -694,7 +705,7 @@ function GroupIconLink({ g, onGroup, ...rest }: { g: GridGroup; onGroup?: (g: Gr
 
 export function GroupIcon({ g, size = "md", className }: { g: GridGroup; size?: "xs" | "sm" | "md"; className?: string }) {
   if (g.ref) return <RefIcon r={g.ref} size={size} className={className} />;
-  const kind = g.id === "chits" ? "chit" : g.id === "sips" ? "sip" : g.id === "loans" ? "loan" : g.id === "borrowed" || g.id === "people" ? "people" : null;
+  const kind = g.id === "chits" ? "chit" : g.id === "sips" ? "sip" : g.id === "loans" ? "loan" : g.id === "borrowed" || g.id === "people" || g.id === "people-received" ? "people" : null;
   return kind ? <EntityIcon kind={kind} name={g.label} size={size} className={className} /> : null;
 }
 

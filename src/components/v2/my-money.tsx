@@ -11,7 +11,7 @@ import { formatMoney, formatPct } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
-import { owedGrid } from "@/lib/v2/grids";
+import { fromOldestDue, owedGrid } from "@/lib/v2/grids";
 import type { Account } from "@/lib/types";
 import { TxRow } from "../event-row";
 import { Money } from "../money";
@@ -19,10 +19,11 @@ import { Button } from "../ui/button";
 import { Field, Select } from "../ui/form";
 import { EmptyState, Tabs } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
-import { MonthGrid, useGridMonths } from "./month-grid";
-import { SummaryStrip } from "./holding-list";
+import { MonthGrid, useGridMonths, useGridRange } from "./month-grid";
+import { CardStrip, SummaryStrip, TabTop } from "./holding-list";
+import { LIST_CARDS_BOTH, useView, ViewSwitch } from "./view-choice";
 import { StatusText, useRangeEvents, V2PageHeader } from "./ui";
-import { Cell2, DataTable, Details } from "./data-table";
+import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { AllMoney } from "./all-money";
 import { AccountVisual } from "./card-visual";
 import { EntityIcon } from "./entity-icon";
@@ -44,22 +45,26 @@ export function MyMoneyScreen() {
   return (
     <>
       <V2PageHeader title="My Money" tab={tab} />
-      <SummaryStrip
-        className="mb-3"
-        items={[
-          { label: "Money in bank", value: <Money value={positions.totals.cash} />, onClick: () => setTab("accounts") },
-          { label: "People owe me", value: <Money value={positions.totals.receivables} />, onClick: () => setTab("owed") },
-          { label: "Savings value", value: <Money value={sv.value} />, note: `${formatMoney(sv.putIn, ctx)} put in`, onClick: () => setTab("all") },
-          { label: sv.profit >= 0 ? "Savings profit" : "Savings loss", value: <Money value={sv.profit} tone="pl" />, note: sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined, onClick: () => setTab("all") },
-        ]}
-      />
       <Tabs<Tab>
-        className="mb-4"
+        className="mb-3"
         value={tab}
         onChange={setTab}
         tabs={[{ id: "all", label: "All" }, { id: "accounts", label: "Bank accounts", count: ds.accounts.filter((a) => !a.archived).length }, { id: "owed", label: "People owe me", count: new Set(ds.lendings.filter((l) => l.direction === "lent" && !l.written_off && !l.track_separately && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5).map((l) => l.person.split(/\s+[—–-]\s+/)[0].trim().toLowerCase())).size }, ...sv.tabs]}
       />
-      {tab === "all" ? <AllMoney /> : tab === "accounts" ? <Accounts /> : tab === "owed" ? <Owed /> : <SavingsTabBody tab={tab} />}
+      {tab === "all" ? (
+        <>
+          <SummaryStrip
+            className="mb-3"
+            items={[
+              { label: "Money in bank", value: <Money value={positions.totals.cash} />, onClick: () => setTab("accounts") },
+              { label: "People owe me", value: <Money value={positions.totals.receivables} />, onClick: () => setTab("owed") },
+              { label: "Savings value", value: <Money value={sv.value} />, note: `${formatMoney(sv.putIn, ctx)} put in` },
+              { label: sv.profit >= 0 ? "Savings profit" : "Savings loss", value: <Money value={sv.profit} tone="pl" />, note: sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined },
+            ]}
+          />
+          <AllMoney />
+        </>
+      ) : tab === "accounts" ? <Accounts /> : tab === "owed" ? <Owed /> : <SavingsTabBody tab={tab} />}
     </>
   );
 }
@@ -69,13 +74,13 @@ export function MyMoneyScreen() {
 function Accounts() {
   const { ds, positions, ctx } = useFinance();
   const [showClosed, setShowClosed] = useState(false);
+  const choice = useView("accounts");
   const [history, setHistory] = useState<Account | null>(null);
   const ui = useUI.getState();
   const router = useRouter();
   // Biggest balance first; closed accounts at the end.
   const bal = (id: string) => positions.accounts.get(id)?.balanceBase ?? 0;
   const list = ds.accounts.filter((a) => showClosed || !a.archived).sort((a, b) => Number(a.archived) - Number(b.archived) || bal(b.id) - bal(a.id));
-  const total = list.filter((a) => !a.archived && a.include_in_cash).reduce((s, a) => s + (positions.accounts.get(a.id)?.balanceBase ?? 0), 0);
   if (!ds.accounts.length) {
     return (
       <EmptyState
@@ -92,25 +97,30 @@ function Accounts() {
   }
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("account")}>
-          Add account
-        </Button>
-        {ds.accounts.some((a) => a.archived) && (
-          <label className="flex items-center gap-2 text-[13.5px] text-ink-2">
-            <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-            Show closed accounts
-          </label>
-        )}
-      </div>
-      <section aria-label="Your accounts" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-        {list.filter((a) => !a.archived).map((a, i) => (
-          <div key={a.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-            <AccountVisual account={a} index={i} balance={<Money value={positions.accounts.get(a.id)?.balance ?? 0} decimals currency={a.currency} className="text-inherit" />} onClick={() => router.push(`/my-money/account?id=${a.id}`)} />
-          </div>
-        ))}
-      </section>
-      <DataTable
+      <TabTop items={[{ label: "Money in bank", value: <Money value={positions.totals.cash} /> }]}>
+        <ViewSwitch choice={choice} />
+        <span className="flex items-center gap-3">
+          {ds.accounts.some((a) => a.archived) && (
+            <label className="flex items-center gap-2 text-[13px] text-ink-2">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+              Closed<span className="sr-only"> accounts too</span>
+            </label>
+          )}
+          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("account")}>
+            Add<span className="sr-only"> account</span>
+          </Button>
+        </span>
+      </TabTop>
+      <div className="flex flex-col gap-3">
+      {choice.cards && (
+        <CardStrip label="Your accounts, as cards">
+          {list.map((a, i) => (
+            <AccountVisual key={a.id} account={a} index={i} balance={<Money value={positions.accounts.get(a.id)?.balance ?? 0} decimals currency={a.currency} className="text-inherit" />} onClick={() => router.push(`/my-money/account?id=${a.id}`)} />
+          ))}
+        </CardStrip>
+      )}
+      {choice.list && <DataTable
+        look="list"
         label="Bank accounts"
         rows={list}
         rowKey={(a) => a.id}
@@ -173,8 +183,8 @@ function Accounts() {
             />
           );
         }}
-        footer={["Total", <Money key="t" value={total} decimals className="font-bold" />]}
-      />
+      />}
+      </div>
       {history && <HistorySheet a={history} onClose={() => setHistory(null)} />}
     </div>
   );
@@ -200,13 +210,19 @@ async function setTracked(ids: string[], separate: boolean) {
 
 function Owed() {
   const { ds, positions, today, events: nearEvents, ctx } = useFinance();
-  const months = useGridMonths();
+  const base = useGridMonths();
+  const offset = useGridRange((s) => s.offset);
+  const months = useMemo(() => (offset === 0 ? fromOldestDue(base, ds, positions, today) : base), [base, offset, ds, positions, today]);
   const events = useRangeEvents(months);
   const groups = useMemo(() => reimbursements(ds, positions, today, nearEvents), [ds, positions, today, nearEvents]);
   // Tracked separately (e.g. someone repaying an EMI on your card): kept here, not counted in "People owe me".
   const separate = useMemo(() => reimbursements(ds, positions, today, nearEvents, true).filter((g) => g.outstanding > 0.5 || g.loans.length), [ds, positions, today, nearEvents]);
-  const data = useMemo(() => owedGrid(ds, events, months, today), [ds, events, months, today]);
+  const data = useMemo(() => owedGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
+  // Until a view is picked here, keep the look chosen earlier with the old list / tiles switch.
+  const choice = useView("owed", LIST_CARDS_BOTH, ds.profile.preferences?.listViews?.["People who owe me"] === "tiles" ? "cards" : "list");
+  const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
+  const late = sum((g) => g.overdue);
   const ui = useUI.getState();
   const STATUS = { active: "upcoming", completed: "paid", overdue: "late", written_off: "skipped" } as const;
 
@@ -227,12 +243,22 @@ function Owed() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <div className="mb-3 flex flex-wrap gap-2">
+        <TabTop
+          items={[
+            { label: "Still to get", value: <Money value={sum((g) => g.outstanding)} /> },
+            ...(late > 0.5 ? [{ label: "Late", value: <Money value={late} />, tone: "text-danger" }] : []),
+            { label: "Got back", value: <Money value={sum((g) => g.received)} /> },
+          ]}
+        >
+          <ViewSwitch choice={choice} />
           <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent" })}>
             I lent money
           </Button>
-        </div>
-        <DataTable
+        </TabTop>
+        <div className="flex flex-col gap-3">
+        {([...(choice.cards ? ["tiles"] : []), ...(choice.list ? ["list"] : [])] as Look[]).map((look) => <DataTable
+          key={look}
+          look={look}
           label="People who owe me"
           rows={groups}
           rowKey={(g) => g.key}
@@ -256,86 +282,12 @@ function Owed() {
                 />
               ),
             },
-            { key: "next", header: "Next", cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
+            { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
             { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
           ]}
-          details={(g) => (
-            <Details
-              items={[
-                ["Reason", g.description],
-                ["Total", formatMoney(g.total, ctx, { decimals: true })],
-                ["Got back", formatMoney(g.received, ctx, { decimals: true })],
-                ["Next amount", g.next ? formatMoney(g.next.amount, ctx, { decimals: true }) : "–"],
-              ]}
-              actions={
-                <>
-                  {g.outstanding > 0.5 && (
-                    <Button size="sm" variant="primary" onClick={() => setRepay(g)}>
-                      Got money back
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => void setTracked(g.items.map((i) => i.lending.id), true)}>
-                    Don&apos;t count {g.person}
-                  </Button>
-                </>
-              }
-            >
-              <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
-                {g.items.map((i, n) => {
-                  const left = i.outstanding > 0.5 && !i.lending.written_off;
-                  return (
-                    <li key={i.lending.id} className="flex flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:gap-2">
-                      <span className="min-w-0 sm:flex-1">
-                        <span className="flex items-baseline gap-2 text-[13.5px]">
-                          <span className="min-w-0 truncate font-medium">{shortLabel(i.lending.person, g.items.length > 1 ? `${n + 1}/${g.items.length}` : null)}</span>
-                          <span className="num shrink-0 text-ink-2">{formatMoney(i.lending.amount, ctx, { decimals: true })}</span>
-                        </span>
-                        <span className="block text-[12px] text-ink-3">
-                          {i.lending.expected_date ? `Due ${formatDate(i.lending.expected_date, "short")}` : formatDate(i.lending.date, "short")}
-                          {i.lending.written_off ? " · not counted" : left ? (i.outstanding < i.lending.amount - 0.5 ? ` · ${formatMoney(i.outstanding, ctx, { decimals: true })} left` : "") : " · received"}
-                        </span>
-                      </span>
-                      <span className="-ml-1 flex flex-wrap items-center gap-1 sm:ml-0 sm:shrink-0">
-                      {left && (
-                        <Button size="sm" variant="primary" onClick={() => ui.openTx({ type: "lend_repayment", lending_id: i.lending.id, amount: i.outstanding })}>
-                          Received
-                        </Button>
-                      )}
-                      {!left && !i.lending.written_off && <Check className="h-4 w-4 text-ok" aria-label="Received" />}
-                      <Button size="sm" variant="ghost" onClick={() => ui.openEditor("lending", i.lending.id)}>
-                        Edit
-                      </Button>
-                      {left && (
-                        <Button size="sm" variant="ghost" className="text-ink-3" onClick={() => void setTracked([i.lending.id], true)}>
-                          Don&apos;t count
-                        </Button>
-                      )}
-                      {i.lending.written_off ? (
-                        <Button size="sm" variant="ghost" onClick={() => void useStore.getState().patch("lendings", i.lending.id, { written_off: false }).catch(() => undefined)}>
-                          Count again
-                        </Button>
-                      ) : (
-                        left && (
-                          <Button size="sm" variant="ghost" className="text-ink-3" onClick={() => void useStore.getState().patch("lendings", i.lending.id, { written_off: true }).catch(() => undefined)}>
-                            Won&apos;t get it
-                          </Button>
-                        )
-                      )}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-              {g.cardRisk && (
-                <p className="mt-2 flex items-start gap-1 text-[12.5px] text-warn">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-                  Your {g.cardRisk.card} bill is due {formatDate(g.cardRisk.billDate, "short")}, {g.person} pays {formatDate(g.cardRisk.repaymentDate, "short")} — you pay first.
-                </p>
-              )}
-            </Details>
-          )}
-          footer={["Total", null, <Money key="t" value={groups.reduce((s, g) => s + g.outstanding, 0)} decimals className="font-bold" />]}
-        />
+          details={(g) => <OwedDetails g={g} onRepay={() => setRepay(g)} />}
+        />)}
+        </div>
       </div>
       <div>
         <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
@@ -343,52 +295,129 @@ function Owed() {
           data={data}
           nameHeader="Person"
           forHeader={null}
-          grandLabel="Total"
+          grandLabel={null}
+          openGroups={["people"]}
+          oldestFirst
           exportName="people-owe-me"
           incoming
           onRow={(row) => {
             const g = groups.find((x) => x.person.toLowerCase() === row.ref?.id.toLowerCase());
             if (g) setRepay(g);
           }}
-          empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No repayments expected in these months. Add an expected date to a loan you gave to see it here.</p>}
+          empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No repayments expected in these months.</p>}
           footnote="An EMI on your card that someone else pays for is linked here automatically (the “For” column in Credit cards)."
         />
       </div>
       {separate.length > 0 && (
-        <section aria-label="Tracked separately" className="rounded-2xl border border-dashed border-line-strong">
-          <div className="border-b border-line px-4 py-3">
-            <h2 className="text-[15px] font-semibold">Tracked separately</h2>
-            <p className="text-[12.5px] text-ink-3">Kept track of here, but not counted in People owe me, Free to spend or your totals.</p>
+        <section aria-label="Tracked separately">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-[16px] font-semibold">Tracked separately</h2>
+              <p className="text-[12.5px] text-ink-3">Not counted in your totals.</p>
+            </div>
+            <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent", track_separately: true })}>
+              Add
+            </Button>
           </div>
-          <ul className="divide-y divide-line/70">
-            {separate.map((g) => (
-              <li key={g.key} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <EntityIcon kind="person" name={g.person} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14.5px] font-medium">{g.person}</span>
-                  <span className="block text-[12px] text-ink-3">
-                    {g.description}
-                    {g.next ? ` · next ${formatMoney(g.next.amount, ctx, { decimals: true })} on ${formatDate(g.next.date, "short")}` : ""}
-                  </span>
-                </span>
-                <Money value={g.outstanding} decimals className="shrink-0 text-[15px] font-semibold text-ink-2" />
-                <span className="flex gap-1">
-                  {g.outstanding > 0.5 && (
-                    <Button size="sm" onClick={() => setRepay(g)}>
-                      Got money back
-                    </Button>
-                  )}
-                  <Button size="sm" variant="ghost" onClick={() => void setTracked(g.items.map((i) => i.lending.id), false)}>
-                    Count again in totals
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <DataTable
+            label="Tracked separately"
+            rows={separate}
+            rowKey={(g) => g.key}
+            columns={[
+              { key: "p", header: "Person", cell: (g) => <Cell2 icon={<EntityIcon kind="person" name={g.person} />} main={g.person} sub={g.status === "active" ? g.description : <StatusText status={STATUS[g.status]} incoming className="text-[11.5px]" />} /> },
+              { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
+              { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
+            ]}
+            details={(g) => <OwedDetails g={g} separate onRepay={() => setRepay(g)} />}
+          />
         </section>
       )}
       {repay && <RepaySheet g={repay} onClose={() => setRepay(null)} />}
     </div>
+  );
+}
+
+/**
+ * One person's details: every amount with its own actions (received, edit or delete, count or not, won't get it).
+ * The same for people counted in "People owe me" and those tracked separately.
+ */
+function OwedDetails({ g, separate = false, onRepay }: { g: ReimbursementGroup; separate?: boolean; onRepay: () => void }) {
+  const { ctx } = useFinance();
+  const ui = useUI.getState();
+  return (
+    <Details
+      items={[
+        ["Reason", g.description],
+        ["Total", formatMoney(g.total, ctx, { decimals: true })],
+        ["Got back", formatMoney(g.received, ctx, { decimals: true })],
+        ["Next amount", g.next ? formatMoney(g.next.amount, ctx, { decimals: true }) : "–"],
+      ]}
+      actions={
+        <>
+          {g.outstanding > 0.5 && (
+            <Button size="sm" variant="primary" onClick={onRepay}>
+              Got money back
+            </Button>
+          )}
+          <Button size="sm" variant="ghost" onClick={() => void setTracked(g.items.map((i) => i.lending.id), !separate)}>
+            {separate ? "Count again in totals" : <>Don&apos;t count {g.person}</>}
+          </Button>
+        </>
+      }
+    >
+      <ul className="mt-3 divide-y divide-line rounded-lg border border-line">
+        {g.items.map((i, n) => {
+          const left = i.outstanding > 0.5 && !i.lending.written_off;
+          return (
+            <li key={i.lending.id} className="flex flex-col gap-1.5 px-3 py-2 sm:flex-row sm:items-center sm:gap-2">
+              <span className="min-w-0 sm:flex-1">
+                <span className="flex items-baseline gap-2 text-[13.5px]">
+                  <span className="min-w-0 truncate font-medium">{shortLabel(i.lending.person, g.items.length > 1 ? `${n + 1}/${g.items.length}` : null)}</span>
+                  <span className="num shrink-0 text-ink-2">{formatMoney(i.lending.amount, ctx, { decimals: true })}</span>
+                </span>
+                <span className="block text-[12px] text-ink-3">
+                  {i.lending.expected_date ? `Due ${formatDate(i.lending.expected_date, "short")}` : formatDate(i.lending.date, "short")}
+                  {i.lending.written_off ? " · not counted" : left ? (i.outstanding < i.lending.amount - 0.5 ? ` · ${formatMoney(i.outstanding, ctx, { decimals: true })} left` : "") : " · received"}
+                </span>
+              </span>
+              <span className="-ml-1 flex flex-wrap items-center gap-1 sm:ml-0 sm:shrink-0">
+              {left && (
+                <Button size="sm" variant="primary" onClick={() => ui.openTx({ type: "lend_repayment", lending_id: i.lending.id, amount: i.outstanding })}>
+                  Received
+                </Button>
+              )}
+              {!left && !i.lending.written_off && <Check className="h-4 w-4 text-ok" aria-label="Received" />}
+              <Button size="sm" variant="ghost" onClick={() => ui.openEditor("lending", i.lending.id)}>
+                Edit
+              </Button>
+              {left && (
+                <Button size="sm" variant="ghost" className="text-ink-3" onClick={() => void setTracked([i.lending.id], !separate)}>
+                  {separate ? "Count in totals" : <>Don&apos;t count</>}
+                </Button>
+              )}
+              {i.lending.written_off ? (
+                <Button size="sm" variant="ghost" onClick={() => void useStore.getState().patch("lendings", i.lending.id, { written_off: false }).catch(() => undefined)}>
+                  Count again
+                </Button>
+              ) : (
+                left && (
+                  <Button size="sm" variant="ghost" className="text-ink-3" onClick={() => void useStore.getState().patch("lendings", i.lending.id, { written_off: true }).catch(() => undefined)}>
+                    Won&apos;t get it
+                  </Button>
+                )
+              )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {g.cardRisk && (
+        <p className="mt-2 flex items-start gap-1 text-[12.5px] text-warn">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          Your {g.cardRisk.card} bill is due {formatDate(g.cardRisk.billDate, "short")}, {g.person} pays {formatDate(g.cardRisk.repaymentDate, "short")} — you pay first.
+        </p>
+      )}
+    </Details>
   );
 }
 
