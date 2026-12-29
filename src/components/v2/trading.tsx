@@ -86,6 +86,7 @@ export function TradingScreen() {
     <>
       <V2PageHeader
         title="Markets"
+        tab={tab}
         actions={
           <div className="flex gap-2">
             <Button size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>Import</Button>

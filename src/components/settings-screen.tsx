@@ -44,7 +44,7 @@ function Settings() {
   return (
     <>
       {v2 ? (
-        <V2PageHeader title="Settings" />
+        <V2PageHeader title="Settings" tab={tab} />
       ) : (
         <PageHeader title="Settings" description="Your profile, categories, alerts, data and security." />
       )}
