@@ -48,7 +48,7 @@ export function TradingTrainingScreen() {
 
   return (
     <>
-      <V2PageHeader title="Trading Training" shortTitle="Training" />
+      <V2PageHeader title="Trading Training" shortTitle="Training" tab={view.tab} />
       {banner}
       <Tabs<TrainingTab>
         className="mb-4"

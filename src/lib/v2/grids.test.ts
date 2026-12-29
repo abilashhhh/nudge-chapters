@@ -241,6 +241,11 @@ describe("Version 2 redirects", () => {
     expect(v2Crumbs("/menu/budgets", "").map((c) => c.label)).toEqual(["Home", "Menu", "Budgets & spending plans"]);
     expect(v2Crumbs("/daily", "").map((c) => c.href)).toEqual(["/", "/daily", "/daily?tab=rhythm"]);
     expect(v2Crumbs("/", "")).toEqual([]);
+    expect(v2Crumbs("/trading", "?tab=funds").map((c) => c.label)).toEqual(["Home", "Markets", "Mutual funds"]);
+    expect(v2Crumbs("/trading/training", "?tab=learn").map((c) => c.label)).toEqual(["Home", "Markets", "Trading Training", "Learn"]);
+    // Overview tabs are the section itself, not a level below it.
+    expect(v2Crumbs("/trading", "?tab=overview").map((c) => c.label)).toEqual(["Home", "Markets"]);
+    expect(v2Crumbs("/to-pay", "?tab=all").map((c) => c.label)).toEqual(["Home", "To Pay"]);
     expect(toV2Href("/goals", "")).toBe("/menu/goals");
     expect(toV2Href("/projection", "?date=2027-12-31")).toBe("/menu/future?date=2027-12-31");
     expect(toV2Href("/calendar", "")).toBe("/menu/calendar");

@@ -38,7 +38,7 @@ export function ToPayScreen() {
   const mon = formatMonth(key, false);
   return (
     <>
-      <V2PageHeader title="To Pay" />
+      <V2PageHeader title="To Pay" tab={tab} />
       <DueMonths sel={sel} className="mb-3" />
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
         <StatTile label="Still to pay" value={month.unpaidAmount} projected={hasEstimate(month)} note={`${month.unpaid.length} in ${mon}`} />

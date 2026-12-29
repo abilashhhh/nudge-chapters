@@ -8,12 +8,14 @@ import { celebrate } from "@/lib/celebrate";
 import { LESSON_BY_ID, LESSONS, MODULES, QUESTION_BY_ID } from "@/lib/training/content";
 import { XP } from "@/lib/training/engine";
 import { DIFFICULTY_LABEL, SECTION_LABEL, type Lesson, type Section } from "@/lib/training/types";
+import { v2Crumbs } from "@/lib/v2/routes";
+import { Breadcrumbs } from "../ui/breadcrumbs";
 import { Button } from "../ui/button";
 import { Progress } from "../ui/misc";
 import { useTraining, useTrainingActions } from "./actions";
 import { CandleAnatomy, CandleChart } from "./candle-chart";
 import { Rich } from "./glossary";
-import { useTrainingView } from "./nav";
+import { TRAINING_PATH, useTrainingView } from "./nav";
 import { PracticeRunner } from "./runner";
 
 /** All five levels, with your progress through each. Any lesson can be opened — the levels are a guide, not a gate. */
@@ -161,6 +163,7 @@ export function LessonView({ id }: { id: string }) {
           <ChevronLeft className="h-4 w-4" />
         </button>
         <div className="min-w-0">
+          <Breadcrumbs trail={[...v2Crumbs(TRAINING_PATH, "?tab=learn"), { label: lesson.title, href: "" }]} className="mb-1" />
           <p className="text-[12.5px] text-ink-3">
             Level {lesson.level} · {mod.title} · {lesson.minutes} min · {DIFFICULTY_LABEL[lesson.difficulty]}
           </p>
