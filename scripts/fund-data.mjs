@@ -38,15 +38,44 @@ const HEAD = { "User-Agent": "Mozilla/5.0 (compatible; fund-explorer)", Accept: 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const sleep = (t) => new Promise((r) => setTimeout(r, t));
 
+// AMFI answers 429 when asked too quickly. All its requests share one queue: they start a little apart, and a 429
+// pauses the whole queue for as long as AMFI asks (or 15 seconds) and widens the spacing from then on.
+let gap = 200;
+let nextStart = 0;
+async function turn() {
+  for (;;) {
+    const wait = nextStart - Date.now();
+    if (wait <= 0) break;
+    await sleep(wait);
+  }
+  nextStart = Date.now() + gap;
+}
+function slowDown(r) {
+  const secs = Number(r.headers.get("retry-after"));
+  const until = Date.now() + (secs > 0 ? Math.min(secs, 300) : 15) * 1000;
+  if (nextStart < until) {
+    if (nextStart < until - 5000) gap = Math.min(gap * 1.5, 2000);
+    nextStart = until;
+  }
+  slowed++;
+}
+let slowed = 0;
+
 async function get(url, { body, as = "json", tries = 3 } = {}) {
-  for (let i = 1; ; i++) {
+  for (let i = 1, held = 0; ; i++) {
     try {
+      if (url.startsWith(AMFI)) await turn();
       const r = await fetch(url, {
         method: body ? "POST" : "GET",
         headers: body ? { ...HEAD, "Content-Type": "application/json" } : HEAD,
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(60_000),
       });
+      if (r.status === 429 && url.startsWith(AMFI) && held++ < 12) {
+        slowDown(r);
+        i--;
+        continue;
+      }
       if (!r.ok) throw new Error(`HTTP ${r.status} from ${url}`);
       return as === "json" ? await r.json() : Buffer.from(await r.arrayBuffer());
     } catch (e) {
@@ -229,7 +258,8 @@ async function fillWeeks(weekly, codes) {
   await pool(want, 5, async (week) => {
     for (let back = 0; back < 5; back++) {
       const day = new Date(Date.parse(week) - back * 864e5).toISOString().slice(0, 10);
-      const navs = await navsOn(day);
+      const navs = await navsOn(day).catch((e) => (console.warn(`! NAVs of ${day}: ${e.message}`), undefined));
+      if (navs === undefined) break; // left out for now; the next run asks for this week again
       if (!navs) continue;
       got.push({ week, day, navs });
       break;
@@ -237,6 +267,7 @@ async function fillWeeks(weekly, codes) {
     if (++done % 20 === 0) console.log(`  ${done} of ${want.length} weeks`);
   });
   const all = [...weekly.days.map((d, i) => ({ ...d, i })), ...got].sort((a, b) => (a.week < b.week ? -1 : 1)).slice(-WEEKS);
+  if (all.length < WEEKS * 0.9) throw new Error(`Only ${all.length} of ${WEEKS} weeks of NAVs`);
   const navs = {};
   for (const c of codes) navs[c] = all.map((d) => (d.navs ? (d.navs.get(c) ?? null) : (weekly.navs[c]?.[d.i] ?? null)));
   return { days: all.map(({ week, day }) => ({ week, day })), navs };
@@ -386,7 +417,9 @@ async function build() {
   }
   queue.sort((a, b) => (a.on < b.on ? -1 : 1));
   const todo = [...queue.filter((q) => !q.on), ...queue.filter((q) => q.on).slice(0, 150)].slice(0, NEW_DETAILS);
+  const stop = Date.now() + 40 * 60_000; // the rest can wait for the next run
   await pool(todo, 6, async ({ f, id }) => {
+    if (Date.now() > stop) return;
     const s = rows(await maybe(`details of ${f.n}`, get(`${AMFI}/api/scheme-details?MF_ID=${id.mf}&scheme_id=${id.id}`, { tries: 2 })))[0];
     if (!s) return;
     const text = (v) => (v == null ? null : String(v).replace(/\s*\n\s*/g, "\n").trim().slice(0, 900) || null);
@@ -424,4 +457,4 @@ async function build() {
 const { list, details } = await build();
 writeFileSync(join(out, "list.json"), JSON.stringify(list));
 details.forEach((d, i) => writeFileSync(join(out, "d", `${i}.json`), JSON.stringify(d)));
-console.log(`Wrote ${list.funds.length} funds to ${out}`);
+console.log(`Wrote ${list.funds.length} funds to ${out}. AMFI asked us to slow down ${slowed} times; spacing ended at ${Math.round(gap)} ms`);
