@@ -1,6 +1,6 @@
 "use client";
 
-import { ChartCandlestick, ChevronLeft, ChevronRight, FileUp, Plus, Rocket, Search, TrendingUp, Wallet } from "lucide-react";
+import { ChartCandlestick, ChevronLeft, ChevronRight, CircleCheck, CircleX, Clock, FileUp, Plus, Rocket, Search, TrendingUp, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -23,10 +23,12 @@ import { EmptyState, Segmented, Tabs } from "../ui/misc";
 import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
 import { useTraining } from "../training/actions";
+import { billColors } from "@/lib/v2/card-skins";
+import { ColourTile } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
 import { FundExplorer, focusFundSearch } from "./fund-explorer";
 import { IpoTab } from "./ipo";
-import { HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
+import { CardStrip, HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
 import { Cell2, DataTable, type Look } from "./data-table";
 import { useView, ViewSwitch } from "./view-choice";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
@@ -730,65 +732,64 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
         ]}
       />
       <ViewSwitch choice={choice} className="self-end" />
-      {choice.cards && <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
-        {sorted.map((i, k) => {
-          const step = stepOf(i);
-          const failed = i.status === "not_allotted" || i.status === "withdrawn";
-          const gain = ipoGain(i);
-          const lp = ipoListingPct(i);
-          return (
-            <li key={i.id} className="anim-rise" style={{ animationDelay: `${k * 50}ms` }}>
-              <div className="rounded-2xl border border-line bg-surface p-4">
-                <button type="button" onClick={() => onOpen(i)} className="flex w-full items-start gap-3 text-left">
-                  <EntityIcon kind="stock" name={i.name} size="lg" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15.5px] font-semibold">{i.name}</span>
-                    <span className="num block text-[12.5px] text-ink-3">
-                      {formatDate(i.apply_date, "medium")} · {i.lots} lot{i.lots === 1 ? "" : "s"} × {i.lot_size} @ {formatMoney(i.price, ctx)} = {formatMoney(ipoApplied(i), ctx)}
-                    </span>
-                  </span>
-                  <span className={cn("shrink-0 rounded-full px-2.5 py-1 text-[12px] font-semibold", failed ? "bg-danger-soft text-danger" : i.status === "applied" ? "bg-warn-soft text-warn" : "bg-ok-soft text-ok")}>
-                    {IPO_STATUS_LABEL[i.status]}
-                  </span>
-                </button>
-                <ol className="mt-3 flex items-center" aria-label="Progress">
-                  {STEPS.map((s, n) => {
-                    const done = n < step || (n === step && !failed);
-                    const bad = failed && n === step;
-                    return (
-                      <li key={s} className="flex flex-1 items-center last:flex-none">
-                        <span className="flex flex-col items-center gap-1">
-                          <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold", bad ? "bg-danger text-white" : done ? "bg-ok text-white" : "bg-surface-3 text-ink-3")}>{bad ? "×" : done ? "✓" : n + 1}</span>
-                          <span className={cn("text-[10.5px]", done || bad ? "text-ink-2" : "text-ink-3")}>{bad && n === 1 ? (i.status === "withdrawn" ? "Withdrawn" : "Not allotted") : s}</span>
+      {choice.cards && (
+        <CardStrip label="IPOs you applied for, as cards">
+          {sorted.map((i, k) => {
+            const step = stepOf(i);
+            const failed = i.status === "not_allotted" || i.status === "withdrawn";
+            const gain = ipoGain(i);
+            const lp = ipoListingPct(i);
+            const StatusIcon = failed ? CircleX : i.status === "applied" ? Clock : CircleCheck;
+            const applied = formatMoney(ipoApplied(i), ctx);
+            return (
+              <div key={i.id} className="flex h-full flex-col gap-2">
+                <div className="flex-1">
+                  <ColourTile
+                    colors={billColors(i.name)}
+                    name={i.name}
+                    sub={`Applied ${formatDate(i.apply_date, "short")}`}
+                    pill={
+                      lp != null && (
+                        <span className={cn("num shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm", lp > 0 ? "bg-[#16a34a]" : lp < 0 ? "bg-[#dc2626]" : "bg-black/25")}>
+                          {lp > 0 ? "▲ " : lp < 0 ? "▼ " : ""}{formatPct(Math.abs(lp))}
                         </span>
-                        {n < STEPS.length - 1 && <span className={cn("mx-1 mb-4 h-0.5 flex-1 rounded-full", n < step && !(failed && n + 1 >= step) ? "bg-ok" : "bg-surface-3")} />}
-                      </li>
-                    );
-                  })}
-                </ol>
-                {(i.allotted_shares > 0 || gain != null) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line pt-3 text-[13px]">
-                    <span className="text-ink-2"><span className="num font-semibold text-ink">{i.allotted_shares}</span> shares</span>
-                    {i.listing_price != null && <span className="text-ink-2">Listed at <span className="num font-semibold text-ink">{formatMoney(i.listing_price, ctx, { decimals: true })}</span>{lp != null && <span className={cn("num ml-1 font-semibold", plc(lp))}>({lp >= 0 ? "+" : ""}{formatPct(lp)})</span>}</span>}
-                    {gain != null && <span className={cn("num ml-auto text-[15px] font-semibold", plc(gain))}>{formatMoney(gain, ctx, { sign: true })}{i.status === "sold" ? " booked" : ""}</span>}
-                  </div>
-                )}
+                      )
+                    }
+                    middle={
+                      <span className="flex flex-col gap-2">
+                        <span className="flex gap-1" aria-hidden>
+                          {STEPS.map((s, n) => (
+                            <span key={s} className={cn("h-1.5 flex-1 rounded-full", failed && n === step ? "bg-[#fca5a5]" : n <= step ? "bg-[#86efac]" : "bg-white/20")} />
+                          ))}
+                        </span>
+                        <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <span className={cn("inline-flex items-center gap-1 rounded-full bg-surface px-2 py-0.5 text-[11.5px] font-semibold shadow-sm", failed ? "text-danger" : i.status === "applied" ? "text-warn" : "text-ok")}>
+                            <StatusIcon className="h-3.5 w-3.5" aria-hidden />
+                            {IPO_STATUS_LABEL[i.status]}
+                          </span>
+                          <span className="num text-[12px] opacity-85">{i.allotted_shares > 0 ? `${i.allotted_shares} shares` : `${i.lots} lot${i.lots === 1 ? "" : "s"} × ${i.lot_size}`}</span>
+                        </span>
+                      </span>
+                    }
+                    left={gain != null ? [`${gain > 0 ? "Profit" : gain < 0 ? "Loss" : "No change"}${i.status === "sold" ? ", booked" : ""}`, formatMoney(gain, ctx, { sign: true })] : ["Applied for", applied]}
+                    right={i.listing_price != null ? ["Listed at", formatMoney(i.listing_price, ctx, { decimals: true })] : gain != null ? ["Applied for", applied] : ["Price", formatMoney(i.price, ctx)]}
+                    ariaLabel={`${i.name}, ${IPO_STATUS_LABEL[i.status]}, applied for ${applied}`}
+                    onClick={() => onOpen(i)}
+                    index={Math.min(k, 8)}
+                  />
+                </div>
                 {i.status === "applied" && (
-                  <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
+                  <div className="grid grid-cols-2 gap-2">
                     <Button size="sm" variant="primary" onClick={() => quick(i, { status: "allotted", allotted_shares: i.lot_size })}>Got allotted</Button>
                     <Button size="sm" onClick={() => quick(i, { status: "not_allotted", allotted_shares: 0 })}>Not allotted</Button>
                   </div>
                 )}
-                {i.status === "allotted" && (
-                  <div className="mt-3 flex flex-wrap gap-2 border-t border-line pt-3">
-                    <Button size="sm" variant="primary" onClick={() => onOpen(i)}>Add listing price</Button>
-                  </div>
-                )}
+                {i.status === "allotted" && <Button size="sm" onClick={() => onOpen(i)}>Add listing price</Button>}
               </div>
-            </li>
-          );
-        })}
-      </ul>}
+            );
+          })}
+        </CardStrip>
+      )}
       {([...(choice.list ? ["list"] : []), ...(choice.table ? ["table"] : [])] as Look[]).map((look) => (
         <DataTable
           key={look}
