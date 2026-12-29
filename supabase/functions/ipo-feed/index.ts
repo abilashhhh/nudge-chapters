@@ -1,5 +1,6 @@
 // Live IPO list for Markets → IPOs, from Upstox's official IPO and Fundamentals APIs
-// (https://upstox.com/developer/api-documentation/get-ipos/ and /fundamentals/), and phone alerts for IPO dates.
+// (https://upstox.com/developer/api-documentation/get-ipos/ and /fundamentals/), grey market
+// premium from a public site (gmp.ts), and phone alerts for IPO dates.
 // Reads only: it can't apply for anything, and an Upstox Analytics token has no order rights either.
 //
 // Called by the app (a signed-in user) and by pg_cron every 30 minutes (migrations/0027). Either way the saved copy
@@ -12,8 +13,9 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
-import { ipoAlerts, type MyIpo } from "./alerts.ts";
+import { gmpFor, ipoAlerts, type MyIpo } from "./alerts.ts";
 import { readCompany, type CompanyFacts } from "./company.ts";
+import { GMP_URL, readGmp } from "./gmp.ts";
 import { STATUSES, freshFor, istDay, needCompany, needDetails, readIpo, type MarketIpo, type StoredIpo } from "./core.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -97,6 +99,18 @@ async function sync(token: string) {
   const days = save.filter((r) => r.status === "open" && r.data.subscription != null).map((r) => ({ ipo_id: r.id, day, times: r.data.subscription, read_at: now }));
   if (days.length) must(await admin.from("ipo_subscription_days").upsert(days));
   must(await admin.from("ipo_feed_state").update({ ok_at: now, error: failed ? `Details for ${failed} IPO${failed === 1 ? "" : "s"} couldn't be read this time.` : null }).eq("only_row", true));
+}
+
+/** Grey market premium for IPOs that haven't listed. Only the scheduler reads it: one page, every half hour. */
+async function syncGmp() {
+  const r = await fetch(GMP_URL, { headers: { Accept: "text/html" }, signal: AbortSignal.timeout(10_000) });
+  if (!r.ok) throw new Error(`GMP page answered with error ${r.status}`);
+  const sheet = readGmp(await r.text(), Date.now());
+  const save = (await loadRows()).flatMap((row) => {
+    const hit = row.status === "listed" ? null : gmpFor(row.data, sheet);
+    return hit ? [{ id: row.id, data: { ...row.data, gmp: hit.gmp, gmpAt: sheet.at }, status: row.status, checked_at: row.checked_at, details_at: row.details_at }] : [];
+  });
+  if (save.length) must(await admin.from("ipo_market").upsert(save));
 }
 
 /** Sales, profit, cash flow and ratios, a few companies per run. Only the scheduler does this, so nobody waits for it. */
@@ -183,8 +197,8 @@ Deno.serve(async (req) => {
       }
     }
     if (who === "cron") {
-      // Each on its own: a problem with one mustn't stop the other.
-      for (const job of [() => syncCompanies(token), sendPushes])
+      // Each on its own: a problem with one mustn't stop the others.
+      for (const job of [syncGmp, () => syncCompanies(token), sendPushes])
         await job().catch((e) => console.error(e));
       return json({ ok: true });
     }

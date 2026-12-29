@@ -138,9 +138,11 @@ export function TradingScreen() {
           mine={<Ipos list={ipos} onOpen={(ipo) => setIpoEdit({ ipo })} onAdd={() => setIpoEdit({})} />}
         />
       )}
-      <p className="mt-4 text-[12px] text-ink-3">
-        Your trade journal and IPOs are a record only: they don&apos;t move money in your bank accounts. Profits shown are after the charges you enter.
-      </p>
+      {tab !== "ipos" && (
+        <p className="mt-4 text-[12px] text-ink-3">
+          Your trade journal and IPOs are a record only: they don&apos;t move money in your bank accounts. Profits shown are after the charges you enter.
+        </p>
+      )}
       <TradeSheet open={!!editing} trade={editing?.trade} preset={editing?.preset} onClose={() => setEditing(null)} />
       <IpoSheet open={!!ipoEdit} ipo={ipoEdit?.ipo} preset={ipoEdit?.preset} onClose={() => setIpoEdit(null)} />
       <ImportTradesSheet open={importing} onClose={() => setImporting(false)} />

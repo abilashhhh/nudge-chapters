@@ -402,8 +402,6 @@ export interface Preferences {
   livePrices?: { off?: boolean; codes?: Record<string, { code: string; matched?: string }> };
   /** IPO dates: also SME issues, and whether to push them to this person's phones (read by the ipo-feed function). */
   ipoAlerts?: { sme?: boolean; push?: boolean };
-  /** Grey market premium you typed for an IPO, ₹ per share, and the day you typed it. No source gives it. */
-  ipoPremiums?: Record<string, { v: number; on: string }>;
   /** Bank SMS import: add confident matches without asking, and match balances to the SMS. */
   sms?: { autoAdd?: boolean; matchBalance?: boolean; selfNames?: string[] };
   /** Tax estimate: amounts you typed in (anything left out comes from your data). */
