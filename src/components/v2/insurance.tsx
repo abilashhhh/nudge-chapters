@@ -148,6 +148,13 @@ export function InsuranceScreen() {
                 key: "a",
                 header: "Premium",
                 align: "right",
+                // Premiums repeat at different times, so they only add up over a year.
+                total: () => (
+                  <span className="block">
+                    <Money value={yearly} />
+                    <span className="block text-[11.5px] font-normal text-ink-3">a year</span>
+                  </span>
+                ),
                 cell: ({ p }) => (
                   <span className="block">
                     <Money value={p.premium} className="font-semibold" />

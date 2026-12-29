@@ -80,6 +80,8 @@ function Accounts() {
   const router = useRouter();
   // Biggest balance first; closed accounts at the end.
   const bal = (id: string) => positions.accounts.get(id)?.balanceBase ?? 0;
+  // The same accounts as "Money in bank" at the top.
+  const counted = (a: Account) => a.include_in_cash && !a.archived;
   const list = ds.accounts.filter((a) => showClosed || !a.archived).sort((a, b) => Number(a.archived) - Number(b.archived) || bal(b.id) - bal(a.id));
   if (!ds.accounts.length) {
     return (
@@ -130,6 +132,7 @@ function Accounts() {
           {
             key: "name",
             header: "Account",
+            total: (l) => <Cell2 main="Total" sub={l.some((a) => !counted(a)) ? "Only what counts as money in bank" : undefined} />,
             cell: (a) => {
               const bal = positions.accounts.get(a.id)?.balance ?? 0;
               return (
@@ -154,6 +157,7 @@ function Accounts() {
             key: "bal",
             header: "Balance",
             align: "right",
+            total: (l) => <Money value={l.reduce((s, a) => s + (counted(a) ? bal(a.id) : 0), 0)} decimals />,
             cell: (a) => {
               const bal = positions.accounts.get(a.id)?.balance ?? 0;
               return <Money value={bal} decimals currency={a.currency} className={cn("font-semibold", bal < 0 && "text-danger")} />;
@@ -225,6 +229,7 @@ function Owed() {
   const months = useMemo(() => (offset === 0 ? fromOldestDue(base, ds, positions, today, showApart) : base), [base, offset, ds, positions, today, showApart]);
   const events = useRangeEvents(months);
   const data = useMemo(() => owedGrid(ds, positions, events, months, today, showApart), [ds, positions, events, months, today, showApart]);
+  const toGet = data.groups.find((g) => g.id === "people");
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
   const choice = useView("People who owe me", { options: LIST_CARDS });
   const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
@@ -312,10 +317,11 @@ function Owed() {
           <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
           <MonthGrid
             as="table"
-            data={data}
+            data={toGet ? { ...data, grand: toGet.total.cells } : data}
             nameHeader="Person"
             forHeader={null}
-            grandLabel={null}
+            // What came back isn't added to what is still to come.
+            grandLabel={toGet ? "Total still to get" : null}
             openGroups={["people"]}
             oldestFirst
             exportName="people-owe-me"

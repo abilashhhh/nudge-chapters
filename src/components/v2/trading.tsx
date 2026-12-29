@@ -412,6 +412,10 @@ function TradeTable({ list, look, onOpen }: { list: Trade[]; look: Look; onOpen:
           header: "Profit / loss",
           align: "right",
           main: true,
+          total: (l) => {
+            const net = l.reduce((s, t) => s + (tradePnl(t) ?? 0), 0);
+            return <span className={plc(net)}>{formatMoney(net, ctx, { sign: true, decimals: true })}</span>;
+          },
           cell: (t) => {
             const p = tradePnl(t);
             return p == null ? <span className="text-warn">Open</span> : <span className={cn("font-semibold", plc(p))}>{formatMoney(p, ctx, { sign: true, decimals: true })}</span>;
@@ -800,9 +804,9 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
           columns={[
             { key: "n", header: "IPO", cell: (i) => <Cell2 icon={<EntityIcon kind="stock" name={i.name} />} main={i.name} sub={IPO_STATUS_LABEL[i.status]} /> },
             { key: "d", header: "Applied", align: "right", wide: true, cell: (i) => formatDate(i.apply_date, "short") },
-            { key: "a", header: "Amount", align: "right", cell: (i) => <Money value={ipoApplied(i)} /> },
+            { key: "a", header: "Amount", align: "right", total: (l) => <Money value={l.reduce((s, i) => s + ipoApplied(i), 0)} />, cell: (i) => <Money value={ipoApplied(i)} /> },
             { key: "l", header: "Listed at", align: "right", wide: true, tableOnly: true, cell: (i) => (i.listing_price != null ? formatMoney(i.listing_price, ctx, { decimals: true }) : "–") },
-            { key: "g", header: "Profit / loss", align: "right", main: true, cell: (i) => { const g = ipoGain(i); return g == null ? "–" : <span className={cn("font-semibold", plc(g))}>{formatMoney(g, ctx, { sign: true })}</span>; } },
+            { key: "g", header: "Profit / loss", align: "right", main: true, total: (l) => { const g = l.reduce((s, i) => s + (ipoGain(i) ?? 0), 0); return <span className={plc(g)}>{formatMoney(g, ctx, { sign: true })}</span>; }, cell: (i) => { const g = ipoGain(i); return g == null ? "–" : <span className={cn("font-semibold", plc(g))}>{formatMoney(g, ctx, { sign: true })}</span>; } },
           ]}
         />
       ))}

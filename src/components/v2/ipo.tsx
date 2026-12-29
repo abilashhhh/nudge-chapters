@@ -237,6 +237,7 @@ function Cards({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) 
 
 function Table({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
   const { ctx, today } = useFinance();
+  const [now] = useState(() => Date.now());
   return (
     <DataTable
       look="table"
@@ -247,9 +248,26 @@ function Table({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) 
       columns={[
         { key: "n", header: "IPO", cell: ({ ipo, app }) => <Cell2 main={ipo.name} sub={app ? <MineTag app={app} /> : ipo.type === "sme" ? "SME" : undefined} /> },
         { key: "w", header: "When", wide: true, cell: ({ ipo }) => whenLine(ipo, stageOf(ipo, today), today) },
-        { key: "m", header: "Lowest amount", align: "right", wide: true, cell: ({ ipo }) => (minInvestment(ipo) != null ? formatMoney(minInvestment(ipo)!, ctx) : "–") },
+        { key: "m", header: "Lowest amount", align: "right", wide: true, total: (l) => formatMoney(l.reduce((s, r) => s + (minInvestment(r.ipo) ?? 0), 0), ctx), cell: ({ ipo }) => (minInvestment(ipo) != null ? formatMoney(minInvestment(ipo)!, ctx) : "–") },
         { key: "s", header: "Subscribed", align: "right", wide: true, cell: ({ ipo }) => (ipo.subscription != null ? xTimes(ipo.subscription) : "–") },
-        { key: "p", header: "1 lot", align: "right", cell: ({ ipo }) => <OneLot ipo={ipo} /> },
+        {
+          key: "p",
+          header: "1 lot",
+          align: "right",
+          total: (l) => {
+            const known = l.map((r) => oneLot(r.ipo, freshGmp(r.ipo, now))).filter((p) => p != null);
+            if (!known.length) return "–";
+            const sum = known.reduce((s, p) => s + p.gross, 0);
+            const guess = known.some((p) => !p.real);
+            return (
+              <span className="block">
+                <span className={guess ? estimate : sum < 0 ? "text-danger" : "text-ok"}>{formatMoney(sum, ctx, { sign: true })}</span>
+                {known.length < l.length && <span className="block text-[11.5px] font-normal text-ink-3">{known.length} of {l.length} known</span>}
+              </span>
+            );
+          },
+          cell: ({ ipo }) => <OneLot ipo={ipo} />,
+        },
       ]}
     />
   );
