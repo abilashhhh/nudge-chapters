@@ -4,15 +4,21 @@ import { Bell, Briefcase, CalendarDays, Lightbulb, LockKeyhole, HelpCircle, Land
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useFinance } from "@/lib/finance";
+import { formatMonthLong } from "@/lib/dates";
 import { annualPremium } from "@/lib/insurance";
 import { formatMoney } from "@/lib/money";
 import { V2PageHeader } from "./ui";
+import { useNextMonth } from "./due-months";
 import { monthlyNeed } from "./sinking";
 
 type Tile = { href?: string; onClick?: () => void; label: string; icon: typeof Bell; hint: ReactNode };
 
 export function MenuScreen() {
   const { ds, month, goals, ctx, today } = useFinance();
+  const next = useNextMonth();
+  // Once this month is all paid, say what's coming next month instead of "0 left".
+  const ahead = month.unpaid.length === 0 && next.unpaid.length > 0;
+  const due = (ahead ? next : month).unpaid.length;
   const incomeCount = ds.recurring_rules.filter((r) => r.kind === "income" && r.active).length;
   const budgetLeft = Math.max(0, month.budgetLimit - month.budgetSpent);
   const activeGoals = goals.filter((g) => g.status !== "done").length;
@@ -30,7 +36,7 @@ export function MenuScreen() {
         { href: "/menu/income", label: "My jobs & income", icon: Briefcase, hint: n("source", incomeCount, "Add your salary") },
         { href: "/menu/budgets", label: "Budgets & spending plans", icon: PiggyBank, hint: month.budgetLimit ? `${formatMoney(budgetLeft, ctx)} left this month` : "Set a monthly limit" },
         { href: "/menu/insurance", label: "Insurance", icon: ShieldCheck, hint: policyCount ? `${policyCount} ${policyCount === 1 ? "policy" : "policies"} · ${formatMoney(yearlyPremium, ctx)} a year` : "Life, health, vehicle and more" },
-        { href: "/menu/calendar", label: "Calendar", icon: CalendarDays, hint: `${month.unpaid.length} payment${month.unpaid.length === 1 ? "" : "s"} left this month` },
+        { href: "/menu/calendar", label: "Calendar", icon: CalendarDays, hint: `${due} payment${due === 1 ? "" : "s"} ${ahead ? `due in ${formatMonthLong(next.month).split(" ")[0]}` : "left this month"}` },
         { href: "/menu/sinking", label: "Sinking funds", icon: Repeat, hint: sinking.length ? `${formatMoney(sinkingMonth, ctx)} to put aside this month` : "Save monthly for yearly costs" },
         { href: "/menu/tax", label: "Tax estimate", icon: Landmark, hint: "Old vs new regime · 80C, 80D" },
         { href: "/menu/goals", label: "Goals", icon: Target, hint: activeGoals ? `${activeGoals} goal${activeGoals === 1 ? "" : "s"}` : "What you're saving for" },
