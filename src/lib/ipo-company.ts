@@ -43,6 +43,9 @@ export function assess(i: MarketIpo, c: CompanyFacts | null, closed: boolean): A
       if (lossNow) add(false, `Made a loss in ${c.netProfit[0][0]}.`);
       else if (g) add(g.rate >= 10, `Profit ${g.rate >= 0 ? "grew" : "fell"} ${pct(Math.abs(g.rate))} a year, ${g.from} to ${g.to}.`);
       else add(true, `Made a profit in ${c.netProfit[0][0]}.`);
+      // Growth over several years can hide a bad last one.
+      const [now, before] = c.netProfit;
+      if (!lossNow && before && before[1] > 0 && now[1] < before[1]) add(false, `Profit fell ${pct((1 - now[1] / before[1]) * 100)} from ${before[0]} to ${now[0]}.`);
     }
     const [period, rev] = c.revenue[0] ?? [];
     const op = period ? at(c.operatingProfit, period) : null;
@@ -70,9 +73,9 @@ export function assess(i: MarketIpo, c: CompanyFacts | null, closed: boolean): A
       ? { label: "Needs more research", tone: "none", why: "Too few published figures to judge the business. Read the prospectus." }
       : lossNow || share < 0.4
         ? { label: "High risk", tone: "danger", why: `${lossNow ? "The company is making a loss. " : ""}${tally}` }
-        : share >= 0.75
+        : share >= 0.75 && c!.revenue.length > 1
           ? { label: "Strong figures", tone: "ok", why: tally }
-          : { label: "Mixed figures", tone: "warn", why: tally };
+          : { label: "Mixed figures", tone: "warn", why: c!.revenue.length > 1 ? tally : `${tally} Under two years of sales to go by.` };
 
   const pe = c?.ratios.find((x) => x.name.toUpperCase() === "P/E");
   const valuation: Verdict =
@@ -97,4 +100,19 @@ export function assess(i: MarketIpo, c: CompanyFacts | null, closed: boolean): A
               ? { label: "Modest demand", tone: "warn", why: `Subscribed ${s} times.` }
               : { label: "Weak demand", tone: "danger", why: `Subscribed only ${s} times.` };
   return { checks, business, valuation, listing };
+}
+
+/**
+ * One label for an IPO that can still be applied for. It sums up the published figures by the same rules for everyone;
+ * it isn't personal advice and never uses the grey market premium. Null once bidding is over.
+ */
+export function quickView(i: MarketIpo, a: Assessment, closed: boolean): Verdict | null {
+  if (closed) return null;
+  const tally = `${a.checks.filter((x) => x.ok).length} of ${a.checks.length} checks passed`;
+  if (a.business.tone === "none") return { label: "Not enough data", tone: "none", why: "" };
+  if (a.business.tone === "danger") return { label: "High risk", tone: "danger", why: tally };
+  if (a.business.tone === "warn") return { label: "Mixed", tone: "warn", why: tally };
+  if (a.valuation.tone === "danger") return { label: "Mixed", tone: "warn", why: `${tally}, but costly` };
+  if (i.type === "sme") return { label: "Mixed", tone: "warn", why: `${tally}, but SME shares are harder to sell` };
+  return { label: "Worth a closer look", tone: "ok", why: tally };
 }

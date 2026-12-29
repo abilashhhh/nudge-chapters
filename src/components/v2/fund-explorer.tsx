@@ -94,7 +94,7 @@ export function FundsUnavailable({ busy }: { busy: boolean }) {
     );
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">
-      <span>The fund list couldn&apos;t load. It may be offline, or being prepared for the first time.</span>
+      <span>The fund list couldn&apos;t load.</span>
       <Button size="sm" onClick={() => void loadFunds()}>Try again</Button>
     </div>
   );
@@ -102,17 +102,26 @@ export function FundsUnavailable({ busy }: { busy: boolean }) {
 
 type View = "find" | "compare" | "calc";
 
+/** From the page's header, since your own funds come first and push the search down. */
+export function focusFundSearch() {
+  const box = document.getElementById("find-funds") ?? document.getElementById("explore-funds");
+  box?.scrollIntoView({ block: "start" });
+  box?.focus({ preventScroll: true });
+}
+
 export function FundExplorer() {
   const { book, busy, failed } = useFunds();
   const { ds } = useFinance();
   const owned = useOwnedFunds(book, ds.investments, ds.profile.preferences.livePrices?.codes);
   const [view, setView] = useState<View>("find");
   const picked = useCompare((s) => s.codes);
+  // Typed before the list arrived: kept, and searched once it does.
+  const [early, setEarly] = useState("");
   useEffect(readCompare, []);
   return (
     <section aria-labelledby="explore-funds" className="mt-2 flex flex-col gap-3 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="explore-funds" className="text-[16px] font-semibold">Explore funds</h2>
+        <h2 id="explore-funds" className="scroll-mt-28 text-[16px] font-semibold">Explore funds</h2>
         <Segmented<View>
           size="sm"
           value={view}
@@ -127,9 +136,12 @@ export function FundExplorer() {
       {view === "calc" ? (
         <SipCalculator />
       ) : !book ? (
-        <FundsUnavailable busy={busy || !failed} />
+        <>
+          {view === "find" && <SearchBox value={early} onChange={setEarly} />}
+          <FundsUnavailable busy={busy || !failed} />
+        </>
       ) : view === "find" ? (
-        <Find book={book} owned={new Set(owned.keys())} onCompare={() => setView("compare")} />
+        <Find start={early} book={book} owned={new Set(owned.keys())} onCompare={() => setView("compare")} />
       ) : (
         <Compare book={book} owned={new Set(owned.keys())} onFind={() => setView("find")} />
       )}
@@ -151,8 +163,17 @@ const ASKS: { id: string; label: string; note: string; q: Partial<FundQuery> }[]
 
 const COLS = "lg:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_4.5rem_4.5rem_10.5rem_7rem]";
 
-function Find({ book, owned, onCompare }: { book: FundBook; owned: Set<number>; onCompare: () => void }) {
-  const [q, setQ] = useState<FundQuery>(NEW_QUERY);
+function SearchBox({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  return (
+    <div className="relative lg:flex-1">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
+      <input id="find-funds" value={value} onChange={(e) => onChange(e.target.value)} autoFocus={autoFocus} placeholder="Search a fund, company or index" aria-label="Search mutual funds" className="h-11 w-full scroll-mt-28 rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
+    </div>
+  );
+}
+
+function Find({ start, book, owned, onCompare }: { start: string; book: FundBook; owned: Set<number>; onCompare: () => void }) {
+  const [q, setQ] = useState<FundQuery>({ ...NEW_QUERY, text: start });
   const [ask, setAsk] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [limit, setLimit] = useState(PAGE);
@@ -178,10 +199,7 @@ function Find({ book, owned, onCompare }: { book: FundBook; owned: Set<number>; 
   return (
     <div className="flex flex-col gap-2.5">
       <div className="flex flex-col gap-2 lg:flex-row">
-        <div className="relative lg:flex-1">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
-          <input value={q.text} onChange={(e) => set({ text: e.target.value })} placeholder="Search a fund, company or index" aria-label="Search mutual funds" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
-        </div>
+        <SearchBox value={q.text} onChange={(text) => set({ text })} autoFocus={!!start} />
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto] lg:w-[41rem]">
           <Select className="max-sm:text-[13px]" aria-label="Kind of fund" value={q.cat} onChange={(e) => set({ cat: e.target.value })}>
             <option value="all">All kinds</option>
@@ -281,7 +299,7 @@ function Find({ book, owned, onCompare }: { book: FundBook; owned: Set<number>; 
         </div>
       )}
       <FundSource book={book} />
-      <p className="text-[12px] text-ink-3">&quot;Our view&quot; is worked out by fixed rules from past figures. It is not advice for you, and past returns don&apos;t promise future ones. AMFI doesn&apos;t publish fund managers, sector holdings or minimum SIPs, so they aren&apos;t covered.</p>
+      <p className="text-[12px] text-ink-3">&quot;Our view&quot; follows fixed rules on past figures. It is not advice.</p>
       {picked.length > 0 && (
         <div className="sticky bottom-20 z-10 flex justify-center lg:bottom-4">
           <Button variant="primary" icon={<Scale className="h-4 w-4" />} onClick={onCompare}>Compare {picked.length} fund{picked.length === 1 ? "" : "s"}</Button>
