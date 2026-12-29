@@ -166,7 +166,6 @@ export function AllMoney() {
         <Section title="What I have" total={haveTotal} blocks={have} tone="have" />
         <Section title="What I owe" total={oweTotal} blocks={owe} tone="owe" />
       </div>
-      <p className="text-[12.5px] text-ink-3">Card dues include every EMI still to come on the card, so this can be more than this month&apos;s bill.</p>
     </div>
   );
 }

@@ -20,9 +20,10 @@ import { Field, Select } from "../ui/form";
 import { EmptyState, Tabs } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { MonthGrid, useGridMonths } from "./month-grid";
-import { SummaryStrip } from "./holding-list";
+import { CardStrip, SummaryStrip, TabTop } from "./holding-list";
+import { LIST_CARDS_BOTH, useView, ViewSwitch } from "./view-choice";
 import { StatusText, useRangeEvents, V2PageHeader } from "./ui";
-import { Cell2, DataTable, Details } from "./data-table";
+import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { AllMoney } from "./all-money";
 import { AccountVisual } from "./card-visual";
 import { EntityIcon } from "./entity-icon";
@@ -44,22 +45,26 @@ export function MyMoneyScreen() {
   return (
     <>
       <V2PageHeader title="My Money" tab={tab} />
-      <SummaryStrip
-        className="mb-3"
-        items={[
-          { label: "Money in bank", value: <Money value={positions.totals.cash} />, onClick: () => setTab("accounts") },
-          { label: "People owe me", value: <Money value={positions.totals.receivables} />, onClick: () => setTab("owed") },
-          { label: "Savings value", value: <Money value={sv.value} />, note: `${formatMoney(sv.putIn, ctx)} put in`, onClick: () => setTab("all") },
-          { label: sv.profit >= 0 ? "Savings profit" : "Savings loss", value: <Money value={sv.profit} tone="pl" />, note: sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined, onClick: () => setTab("all") },
-        ]}
-      />
       <Tabs<Tab>
-        className="mb-4"
+        className="mb-3"
         value={tab}
         onChange={setTab}
         tabs={[{ id: "all", label: "All" }, { id: "accounts", label: "Bank accounts", count: ds.accounts.filter((a) => !a.archived).length }, { id: "owed", label: "People owe me", count: new Set(ds.lendings.filter((l) => l.direction === "lent" && !l.written_off && !l.track_separately && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5).map((l) => l.person.split(/\s+[—–-]\s+/)[0].trim().toLowerCase())).size }, ...sv.tabs]}
       />
-      {tab === "all" ? <AllMoney /> : tab === "accounts" ? <Accounts /> : tab === "owed" ? <Owed /> : <SavingsTabBody tab={tab} />}
+      {tab === "all" ? (
+        <>
+          <SummaryStrip
+            className="mb-3"
+            items={[
+              { label: "Money in bank", value: <Money value={positions.totals.cash} />, onClick: () => setTab("accounts") },
+              { label: "People owe me", value: <Money value={positions.totals.receivables} />, onClick: () => setTab("owed") },
+              { label: "Savings value", value: <Money value={sv.value} />, note: `${formatMoney(sv.putIn, ctx)} put in` },
+              { label: sv.profit >= 0 ? "Savings profit" : "Savings loss", value: <Money value={sv.profit} tone="pl" />, note: sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined },
+            ]}
+          />
+          <AllMoney />
+        </>
+      ) : tab === "accounts" ? <Accounts /> : tab === "owed" ? <Owed /> : <SavingsTabBody tab={tab} />}
     </>
   );
 }
@@ -69,13 +74,13 @@ export function MyMoneyScreen() {
 function Accounts() {
   const { ds, positions, ctx } = useFinance();
   const [showClosed, setShowClosed] = useState(false);
+  const choice = useView("accounts");
   const [history, setHistory] = useState<Account | null>(null);
   const ui = useUI.getState();
   const router = useRouter();
   // Biggest balance first; closed accounts at the end.
   const bal = (id: string) => positions.accounts.get(id)?.balanceBase ?? 0;
   const list = ds.accounts.filter((a) => showClosed || !a.archived).sort((a, b) => Number(a.archived) - Number(b.archived) || bal(b.id) - bal(a.id));
-  const total = list.filter((a) => !a.archived && a.include_in_cash).reduce((s, a) => s + (positions.accounts.get(a.id)?.balanceBase ?? 0), 0);
   if (!ds.accounts.length) {
     return (
       <EmptyState
@@ -92,25 +97,30 @@ function Accounts() {
   }
   return (
     <div>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("account")}>
-          Add account
-        </Button>
-        {ds.accounts.some((a) => a.archived) && (
-          <label className="flex items-center gap-2 text-[13.5px] text-ink-2">
-            <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
-            Show closed accounts
-          </label>
-        )}
-      </div>
-      <section aria-label="Your accounts" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-        {list.filter((a) => !a.archived).map((a, i) => (
-          <div key={a.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-            <AccountVisual account={a} index={i} balance={<Money value={positions.accounts.get(a.id)?.balance ?? 0} decimals currency={a.currency} className="text-inherit" />} onClick={() => router.push(`/my-money/account?id=${a.id}`)} />
-          </div>
-        ))}
-      </section>
-      <DataTable
+      <TabTop items={[{ label: "Money in bank", value: <Money value={positions.totals.cash} /> }]}>
+        <ViewSwitch choice={choice} />
+        <span className="flex items-center gap-3">
+          {ds.accounts.some((a) => a.archived) && (
+            <label className="flex items-center gap-2 text-[13px] text-ink-2">
+              <input type="checkbox" className="h-4 w-4 accent-[var(--brand)]" checked={showClosed} onChange={(e) => setShowClosed(e.target.checked)} />
+              Closed<span className="sr-only"> accounts too</span>
+            </label>
+          )}
+          <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("account")}>
+            Add<span className="sr-only"> account</span>
+          </Button>
+        </span>
+      </TabTop>
+      <div className="flex flex-col gap-3">
+      {choice.cards && (
+        <CardStrip label="Your accounts, as cards">
+          {list.map((a, i) => (
+            <AccountVisual key={a.id} account={a} index={i} balance={<Money value={positions.accounts.get(a.id)?.balance ?? 0} decimals currency={a.currency} className="text-inherit" />} onClick={() => router.push(`/my-money/account?id=${a.id}`)} />
+          ))}
+        </CardStrip>
+      )}
+      {choice.list && <DataTable
+        look="list"
         label="Bank accounts"
         rows={list}
         rowKey={(a) => a.id}
@@ -173,8 +183,8 @@ function Accounts() {
             />
           );
         }}
-        footer={["Total", <Money key="t" value={total} decimals className="font-bold" />]}
-      />
+      />}
+      </div>
       {history && <HistorySheet a={history} onClose={() => setHistory(null)} />}
     </div>
   );
@@ -207,6 +217,10 @@ function Owed() {
   const separate = useMemo(() => reimbursements(ds, positions, today, nearEvents, true).filter((g) => g.outstanding > 0.5 || g.loans.length), [ds, positions, today, nearEvents]);
   const data = useMemo(() => owedGrid(ds, events, months, today), [ds, events, months, today]);
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
+  // Until a view is picked here, keep the look chosen earlier with the old list / tiles switch.
+  const choice = useView("owed", LIST_CARDS_BOTH, ds.profile.preferences?.listViews?.["People who owe me"] === "tiles" ? "cards" : "list");
+  const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
+  const late = sum((g) => g.overdue);
   const ui = useUI.getState();
   const STATUS = { active: "upcoming", completed: "paid", overdue: "late", written_off: "skipped" } as const;
 
@@ -227,12 +241,22 @@ function Owed() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <div className="mb-3 flex flex-wrap gap-2">
+        <TabTop
+          items={[
+            { label: "Still to get", value: <Money value={sum((g) => g.outstanding)} /> },
+            ...(late > 0.5 ? [{ label: "Late", value: <Money value={late} />, tone: "text-danger" }] : []),
+            { label: "Got back", value: <Money value={sum((g) => g.received)} /> },
+          ]}
+        >
+          <ViewSwitch choice={choice} />
           <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent" })}>
             I lent money
           </Button>
-        </div>
-        <DataTable
+        </TabTop>
+        <div className="flex flex-col gap-3">
+        {([...(choice.cards ? ["tiles"] : []), ...(choice.list ? ["list"] : [])] as Look[]).map((look) => <DataTable
+          key={look}
+          look={look}
           label="People who owe me"
           rows={groups}
           rowKey={(g) => g.key}
@@ -256,7 +280,7 @@ function Owed() {
                 />
               ),
             },
-            { key: "next", header: "Next", cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
+            { key: "next", header: "Next", empty: (g) => !g.next, cell: (g) => (g.next ? formatDate(g.next.date, "short") : "–") },
             { key: "left", header: "Still to get", align: "right", cell: (g) => <Money value={g.outstanding} decimals className="font-semibold" /> },
           ]}
           details={(g) => (
@@ -334,8 +358,8 @@ function Owed() {
               )}
             </Details>
           )}
-          footer={["Total", null, <Money key="t" value={groups.reduce((s, g) => s + g.outstanding, 0)} decimals className="font-bold" />]}
-        />
+        />)}
+        </div>
       </div>
       <div>
         <h2 className="mb-2 text-[16px] font-semibold">When they should pay back</h2>
@@ -358,7 +382,7 @@ function Owed() {
         <section aria-label="Tracked separately" className="rounded-2xl border border-dashed border-line-strong">
           <div className="border-b border-line px-4 py-3">
             <h2 className="text-[15px] font-semibold">Tracked separately</h2>
-            <p className="text-[12.5px] text-ink-3">Kept track of here, but not counted in People owe me, Free to spend or your totals.</p>
+            <p className="text-[12.5px] text-ink-3">Not counted in your totals.</p>
           </div>
           <ul className="divide-y divide-line/70">
             {separate.map((g) => (
