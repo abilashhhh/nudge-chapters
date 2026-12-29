@@ -28,6 +28,7 @@ import { cardToPay, useCardBillsAhead } from "./card-flip";
 import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
 import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section";
+import { averageCost } from "@/lib/v2/average-cost";
 import { CardActions, cardDatesLabel } from "./card-actions";
 
 const tick = { fill: "var(--ink-3)", fontSize: 11.5 };
@@ -499,7 +500,7 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
   const line = xy.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
   const change = pts.length >= 2 && pts[0] > 0 ? ((pts.at(-1)! - pts[0]) / pts[0]) * 100 : null;
   const chUp = (change ?? 0) >= 0;
-  const cost = i.avg_cost ?? (p.units ? p.invested / p.units : null);
+  const cost = averageCost(p);
   return (
     <button
       type="button"
@@ -629,6 +630,7 @@ export function HoldingDetailScreen() {
   const i = p.investment;
   const c = { ...ctx, currency: i.currency };
   const m = (n: number) => formatMoney(n, c, { decimals: true });
+  const avgCost = averageCost(p);
   // Back to the tab it lives on (funds, stocks, EPF, commodities or other savings).
   const section = savingsSection(i);
   const back = `/my-money?tab=${section}`;
@@ -649,13 +651,13 @@ export function HoldingDetailScreen() {
           <Stat label="Money put in" value={m(p.invested)} />
           <Stat label={p.gain >= 0 ? "Profit" : "Loss"} value={formatMoney(p.gain, c, { sign: true, decimals: true })} note={formatPct(p.gainPct)} tone={p.gain >= 0 ? "ok" : "danger"} />
           {p.units != null && <Stat label="Units / shares" value={p.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} />}
-          {i.avg_cost != null && <Stat label="Bought at (average)" value={m(i.avg_cost)} />}
-          {p.price != null && <Stat label="Price now" value={m(p.price)} tone={i.avg_cost != null ? (p.price >= i.avg_cost ? "ok" : "danger") : undefined} />}
+          {avgCost != null && <Stat label="Bought at (average)" value={m(avgCost)} />}
+          {p.price != null && <Stat label="Price now" value={m(p.price)} tone={avgCost != null ? (p.price >= avgCost ? "ok" : "danger") : undefined} />}
           <Stat label="Yearly return (XIRR)" value={p.xirr != null ? formatPct(p.xirr) : "—"} note={p.xirr == null ? "Needs more history" : undefined} tone={p.xirr != null ? (p.xirr >= 0 ? "ok" : "danger") : undefined} />
           {i.sip_active && i.sip_amount > 0 && <Stat label="Monthly SIP" value={m(i.sip_amount)} note={`on the ${i.sip_day ?? "—"}`} />}
         </div>
       </div>
-      <HoldingChart id={i.id} cost={i.avg_cost ?? (p.units ? p.invested / p.units : null)} fmt={m} />
+      <HoldingChart id={i.id} cost={avgCost} fmt={m} />
       <div className="mt-4">
         {i.invested_amount > 0 && (
           <section className="mb-4 rounded-2xl border border-line bg-surface p-3 sm:px-4">
@@ -669,7 +671,7 @@ export function HoldingDetailScreen() {
                 <span className="block truncate text-[12px] text-ink-3">
                   {[
                     i.start_date ? formatDate(i.start_date, "medium") : `as of ${formatDate(i.track_from, "medium")}`,
-                    p.units != null && i.avg_cost != null ? `${p.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${i.type === "mutual_fund" ? "units" : "shares"} at ${m(i.avg_cost)}` : null,
+                    i.units != null && i.avg_cost != null ? `${i.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${i.type === "mutual_fund" ? "units" : "shares"} at ${m(i.avg_cost)}` : null,
                     i.institution,
                   ]
                     .filter(Boolean)
