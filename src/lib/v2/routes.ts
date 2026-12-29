@@ -28,11 +28,13 @@ export const V2_DAILY: { tab: string; label: string }[] = [
   { tab: "wishlist", label: "Wishlist" },
 ];
 
-/** Tab names per screen, for breadcrumbs. */
+/** Tab names per screen, for breadcrumbs and page titles. Overview tabs ("all", "overview"…) are left out: they are the section itself. */
 export const V2_TABS: Record<string, Record<string, string>> = {
   "/my-money": { accounts: "Bank accounts", owed: "People owe me", funds: "Mutual funds", stocks: "Stocks", epf: "EPF & PF", chits: "Chits", commodities: "Commodities", other: "Other savings" },
-  "/to-pay": { cards: "Credit cards", chits: "Monthly investments", loans: "Loans & borrowed" },
+  "/to-pay": { cards: "Credit cards", bills: "Bills", chits: "Monthly investments", loans: "Loans & borrowed" },
   "/trading": { intraday: "Intraday", trades: "Swing & F&O", holdings: "Holdings", funds: "Mutual funds", ipos: "IPOs" },
+  "/trading/training": { learn: "Learn", practice: "Practice", scores: "Scoreboard", review: "Review" },
+  "/trading/paper": { portfolio: "Portfolio", orders: "Orders", analytics: "Analytics", settings: "Settings" },
   "/daily": Object.fromEntries(V2_DAILY.map((d) => [d.tab, d.label])),
   "/menu/settings": {
     profile: "Profile",
@@ -191,7 +193,7 @@ export function v2Crumbs(pathname: string, search: string | URLSearchParams = ""
   if (path === "/trading/fund") out.push({ label: "Mutual funds", href: "/trading?tab=funds" });
   const tabs = V2_TABS[path];
   if (tabs) {
-    const tab = q.get("tab") && tabs[q.get("tab")!] ? q.get("tab")! : V2_DEFAULT_TAB[path];
+    const tab = q.get("tab") ?? V2_DEFAULT_TAB[path];
     if (tab && tabs[tab]) out.push({ label: tabs[tab], href: `${path}?tab=${tab}` });
   }
   return out;

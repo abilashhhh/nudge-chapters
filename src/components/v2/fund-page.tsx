@@ -67,8 +67,7 @@ function FundView({ book, f, plan, mine }: { book: FundBook; f: FundRow; plan: P
   return (
     <>
       <V2PageHeader
-        title="Mutual fund"
-        shortTitle="Fund"
+        title="Fund details"
         actions={<CompareButton code={f.c} full />}
       />
       <div className="flex flex-col gap-3">
@@ -76,7 +75,7 @@ function FundView({ book, f, plan, mine }: { book: FundBook; f: FundRow; plan: P
           <div className="flex items-start gap-3">
             <EntityIcon kind="fund" name={f.n} />
             <div className="min-w-0 flex-1">
-              <h1 className="text-[18px] font-semibold leading-snug lg:text-[20px]">{f.n}</h1>
+              <h2 className="text-[18px] font-semibold leading-snug lg:text-[20px]">{f.n}</h2>
               <p className="mb-2 text-[12.5px] text-ink-3">{f.a} · {c.label}{f.r ? ` · ${f.r} risk` : ""}</p>
               {f.dc && f.rc ? <Segmented<Plan> size="sm" value={plan} onChange={setPlan} options={[{ id: "direct", label: "Direct" }, { id: "regular", label: "Regular" }]} /> : null}
             </div>

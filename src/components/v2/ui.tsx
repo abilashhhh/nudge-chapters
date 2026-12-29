@@ -9,17 +9,25 @@ import { addMonths, endOfMonth, startOfMonth } from "@/lib/dates";
 import { buildEvents, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
 import type { CellStatus } from "@/lib/v2/grids";
+import { V2_TABS, v2Crumbs } from "@/lib/v2/routes";
 import { Money } from "../money";
+import { Breadcrumbs } from "../ui/breadcrumbs";
 
 /** Sections reached from the bottom bar: on phones the bar already says where you are. */
 const BAR_SECTIONS = ["/my-money", "/to-pay", "/trading", "/daily", "/menu"];
 
 /**
- * Page title (Version 2). Menu pages get a back button to Menu. On phones, the bottom-bar sections show no
- * title at all (only their actions), so the content starts right at the top.
+ * Page title (Version 2): a small breadcrumb trail, then what is open in large type. Pass `tab` on screens with
+ * tabs, so the open tab is the title (overview tabs keep the section's own title). Menu pages get a back button to
+ * Menu. On phones, the bottom-bar sections show no title at all (only their actions), so the content starts right
+ * at the top.
  */
-export function V2PageHeader({ title, shortTitle, actions }: { title: string; shortTitle?: string; actions?: ReactNode }) {
+export function V2PageHeader({ title: section, shortTitle: short, tab, actions }: { title: string; shortTitle?: string; tab?: string; actions?: ReactNode }) {
   const path = (usePathname() ?? "/").replace(/\/+$/, "") || "/";
+  const trail = v2Crumbs(path, tab ? `?tab=${tab}` : "");
+  const openTab = tab ? V2_TABS[path]?.[tab] : undefined;
+  const title = openTab ?? section;
+  const shortTitle = openTab ? undefined : short;
   const barSection = BAR_SECTIONS.includes(path);
   const back = path.startsWith("/menu/") ? "/menu" : path === "/trading/fund" ? "/trading?tab=funds" : path.startsWith("/trading/") ? "/trading" : null;
   return (
@@ -30,16 +38,19 @@ export function V2PageHeader({ title, shortTitle, actions }: { title: string; sh
             <ChevronLeft className="h-4 w-4" aria-hidden />
           </Link>
         )}
-        <h1 className="display truncate text-[22px] font-semibold leading-tight lg:text-[30px]">
-          {shortTitle ? (
-            <>
-              <span className="sm:hidden">{shortTitle}</span>
-              <span className="hidden sm:inline">{title}</span>
-            </>
-          ) : (
-            title
-          )}
-        </h1>
+        <div className="min-w-0">
+          <Breadcrumbs trail={trail} />
+          <h1 className="display truncate text-[22px] font-semibold leading-tight lg:text-[30px]">
+            {shortTitle ? (
+              <>
+                <span className="sm:hidden">{shortTitle}</span>
+                <span className="hidden sm:inline">{title}</span>
+              </>
+            ) : (
+              title
+            )}
+          </h1>
+        </div>
       </div>
       {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
     </div>

@@ -42,7 +42,7 @@ export function MyMoneyScreen() {
   const tab: Tab = visible.includes(tab0) ? tab0 : "accounts";
   return (
     <>
-      <V2PageHeader title="My Money" />
+      <V2PageHeader title="My Money" tab={tab} />
       <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
         <StatTile label="Money in bank" value={positions.totals.cash} onClick={() => setTab("accounts")} />
         <StatTile label="People owe me" value={positions.totals.receivables} onClick={() => setTab("owed")} />

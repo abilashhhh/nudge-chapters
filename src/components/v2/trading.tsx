@@ -13,6 +13,7 @@ import {
   tradeStats, tradeValue,
 } from "@/lib/trading";
 import type { IpoApplication, Trade, TradeSegment } from "@/lib/types";
+import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
@@ -67,18 +68,13 @@ function Card({ title, sub, children, className, action }: { title: string; sub?
 
 export function TradingScreen() {
   const [tab, setTab] = useTab(TABS, "overview");
-  const { ds, today, ctx, positions } = useFinance();
+  const { ds, positions } = useFinance();
   const [editing, setEditing] = useState<{ trade?: Trade | null; preset?: Partial<Trade> } | null>(null);
   const [ipoEdit, setIpoEdit] = useState<{ ipo?: IpoApplication | null; preset?: Partial<IpoApplication> } | null>(null);
   const [importing, setImporting] = useState(false);
   const trades = ds.trades ?? [];
   const ipos = ds.ipo_applications ?? [];
-  const all = useMemo(() => tradeStats(trades), [trades]);
-  const month = monthKey(today);
-  const monthNet = trades.filter((t) => !isOpen(t) && tradeDay(t).startsWith(month)).reduce((s, t) => s + (tradePnl(t) ?? 0), 0);
-  const ist = ipoStats(ipos);
   const stocks = [...positions.investments.values()].filter((p) => !p.investment.archived && (p.investment.type === "stock" || p.investment.type === "etf"));
-  const holdGain = stocks.reduce((s, p) => s + p.valueBase - toBase(p.invested, p.investment.currency, ctx), 0);
   const fundCount = [...positions.investments.values()].filter((p) => !p.investment.archived && p.investment.type === "mutual_fund").length;
   const router = useRouter();
   const openTrade = (trade: Trade) => setEditing({ trade });
@@ -87,6 +83,7 @@ export function TradingScreen() {
     <>
       <V2PageHeader
         title="Markets"
+        tab={tab}
         actions={
           <div className="flex gap-2">
             <Button size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>Import</Button>
@@ -100,16 +97,6 @@ export function TradingScreen() {
             </Button>
           </div>
         }
-      />
-      <SummaryStrip
-        oneLine
-        className="mb-3"
-        items={[
-          { label: "Trading profit", short: "Trading", value: <Money value={all.net} tone="pl" />, note: `${all.count} closed trade${all.count === 1 ? "" : "s"}`, onClick: () => setTab("overview") },
-          { label: `This month (${formatMonth(month, false)})`, short: "This month", value: <Money value={monthNet} tone="pl" />, onClick: () => setTab("intraday") },
-          { label: "Holdings profit", short: "Holdings", value: <Money value={holdGain} tone="pl" />, note: `${stocks.length} stock${stocks.length === 1 ? "" : "s"}`, onClick: () => setTab("holdings") },
-          { label: "IPO gains", short: "IPOs", value: <Money value={ist.gains} tone="pl" />, note: `${ist.allotted} of ${ist.decided} allotted`, onClick: () => setTab("ipos") },
-        ]}
       />
       <Tabs<Tab | "training" | "paper">
         className="mb-4"
@@ -126,6 +113,7 @@ export function TradingScreen() {
           { id: "paper", label: "Paper Trading" },
         ]}
       />
+      {tab === "overview" && <OverviewSummary trades={trades} ipos={ipos} stocks={stocks} onTab={setTab} />}
       {tab === "overview" && (
         <div className="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
           <PaperTile />
@@ -159,6 +147,81 @@ export function TradingScreen() {
 // ---------------------------------------------------------------------------
 // Overview
 // ---------------------------------------------------------------------------
+
+/** Trading, this month, stocks and IPOs: the profit of each, with the figures behind it. Tap one for its tab. */
+function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipos: IpoApplication[]; stocks: InvestmentPosition[]; onTab: (t: Tab) => void }) {
+  const { today, ctx } = useFinance();
+  const month = monthKey(today);
+  const lastMonth = monthKey(addMonths(`${month}-01`, -1));
+  const inMonth = (mo: string) => tradeStats(trades.filter((t) => !isOpen(t) && tradeDay(t).startsWith(mo)));
+  const all = tradeStats(trades);
+  const now = inMonth(month);
+  const ipo = ipoStats(ipos);
+  const invested = stocks.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
+  const value = stocks.reduce((s, p) => s + p.valueBase, 0);
+  const sections: { title: string; total: number; tab: Tab; rows: [string, React.ReactNode][] }[] = [
+    {
+      title: "Trading profit",
+      total: all.net,
+      tab: trades.length && trades.every((t) => t.segment !== "intraday") ? "trades" : "intraday",
+      rows: [
+        ["Closed trades", all.count],
+        ["Win rate", all.count ? formatPct(all.winRate * 100, 0) : "–"],
+        ["Best trade", all.best ? <Money key="b" value={tradePnl(all.best) ?? 0} sign /> : "–"],
+      ],
+    },
+    {
+      title: `This month (${formatMonth(month, false)})`,
+      total: now.net,
+      tab: trades.length && trades.every((t) => t.segment !== "intraday") ? "trades" : "intraday",
+      rows: [
+        ["Closed trades", now.count],
+        ["Won · lost", now.count ? `${now.wins} · ${now.losses}` : "–"],
+        ["Last month", <Money key="l" value={inMonth(lastMonth).net} />],
+      ],
+    },
+    {
+      title: "Holdings profit",
+      total: value - invested,
+      tab: "holdings",
+      rows: [
+        ["Invested", <Money key="i" value={invested} />],
+        ["Current", <Money key="c" value={value} />],
+        ["In profit", stocks.length ? `${stocks.filter((p) => p.gain > 0).length} of ${stocks.length}` : "–"],
+      ],
+    },
+    {
+      title: "IPO gains",
+      total: ipo.gains,
+      tab: "ipos",
+      rows: [
+        ["Allotted", ipo.decided ? `${ipo.allotted} of ${ipo.decided}` : "–"],
+        ["Booked", <Money key="k" value={ipo.booked} />],
+        ["Blocked", <Money key="m" value={ipo.blocked} />],
+      ],
+    },
+  ];
+  return (
+    <section aria-label="Summary" className="mb-4 overflow-hidden rounded-xl border border-line bg-line">
+      <div className="grid grid-cols-2 gap-px lg:grid-cols-4">
+        {sections.map((s) => (
+          <button key={s.title} type="button" onClick={() => onTab(s.tab)} className="min-w-0 bg-surface px-3 py-2.5 text-left transition-colors hover:bg-surface-2 sm:px-4 sm:py-3">
+            <span className="block truncate text-[12px] text-ink-3">{s.title}</span>
+            <Money value={s.total} tone="pl" className="block text-[18px] font-semibold leading-snug sm:text-[20px]" />
+            <span className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5">
+              {s.rows.map(([k, v]) => (
+                <span key={k} className="flex items-baseline justify-between gap-2 text-[12px]">
+                  <span className="truncate text-ink-3">{k}</span>
+                  <span className="num shrink-0 font-medium text-ink-2">{v}</span>
+                </span>
+              ))}
+            </span>
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen: (t: Trade) => void; onAdd: () => void; onImport: () => void }) {
   const { ctx, today } = useFinance();
@@ -521,7 +584,7 @@ function Positional({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Tr
 // ---------------------------------------------------------------------------
 
 function Holdings() {
-  const { positions, ds, today } = useFinance();
+  const { positions, ds, today, ctx } = useFinance();
   const list = [...positions.investments.values()].filter((p) => !p.investment.archived && (p.investment.type === "stock" || p.investment.type === "etf")).sort((a, b) => b.valueBase - a.valueBase);
   if (!list.length)
     return <EmptyState icon={Wallet} title="No stocks yet" body="Stocks and ETFs you own show here, with long-term and short-term holdings split out." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => useUI.getState().openEditor("investment", undefined, { type: "stock" })}>Add a stock</Button>} />;
@@ -534,21 +597,33 @@ function Holdings() {
     { id: "short", title: "Short term", sub: "Held a year or less." },
     { id: "unknown", title: "Purchase date not set", sub: "Add when you bought it to see long or short term." },
   ];
+  const inv = list.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
+  const val = list.reduce((s, p) => s + p.valueBase, 0);
+  const up = list.filter((p) => p.gain > 0).length;
   return (
-    <HoldingsView
-      label="Your stocks"
-      title={holdingsCount(list.map((p) => p.investment.type))}
-      total
-      groups={groups.map((g) => ({
-        ...g,
-        rows: rows
-          .filter((r) => r.term === g.id)
-          .map(({ p, since }) => ({
-            p,
-            note: since ? `since ${formatDate(since, "medium")}${g.id === "short" ? ` · long term in ${daysToLongTerm(since, today)} days` : ""}` : undefined,
-          })),
-      }))}
-    />
+    <div className="flex flex-col gap-4">
+      <SummaryStrip
+        items={[
+          { label: "Invested", value: <Money value={inv} /> },
+          { label: "Current", value: <Money value={val} /> },
+          { label: val - inv >= 0 ? "Profit" : "Loss", value: <Money value={val - inv} sign />, tone: plc(val - inv), note: inv > 0 ? formatPct(((val - inv) / inv) * 100) : undefined },
+          { label: "In profit", value: `${up} of ${list.length}` },
+        ]}
+      />
+      <HoldingsView
+        label="Your stocks"
+        title={holdingsCount(list.map((p) => p.investment.type))}
+        groups={groups.map((g) => ({
+          ...g,
+          rows: rows
+            .filter((r) => r.term === g.id)
+            .map(({ p, since }) => ({
+              p,
+              note: since ? `since ${formatDate(since, "medium")}${g.id === "short" ? ` · long term in ${daysToLongTerm(since, today)} days` : ""}` : undefined,
+            })),
+        }))}
+      />
+    </div>
   );
 }
 
