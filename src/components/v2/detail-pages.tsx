@@ -650,13 +650,19 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
 }
 
 /** Price (or value) history with a range picker and your average buying price as a line. */
-function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | null; fmt: (n: number) => string; balance?: boolean }) {
+function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | null; fmt: (n: number) => string; /** EPF and PPF: the balance now. */ balance?: number }) {
   const { today } = useFinance();
   const series = useHoldingSeries(id);
-  const [range, setRange] = useState<"1m" | "3m" | "6m" | "1y">("6m");
+  const [range, setRange] = useState<"1m" | "3m" | "6m" | "1y">(balance != null ? "1y" : "6m");
   const from = addDays(today, range === "1m" ? -31 : range === "3m" ? -92 : range === "6m" ? -183 : -366);
   const data = series.pts.filter(([d]) => d >= from).map(([date, v]) => ({ date, v }));
-  if (series.pts.length < 2 && balance) return null;
+  if (balance != null) {
+    // A balance holds between entries: carry the earlier one to the start of the range, and end on today's.
+    const before = series.pts.filter(([d]) => d < from).at(-1);
+    if (before) data.unshift({ date: from, v: before[1] });
+    if (data.at(-1)?.date !== today) data.push({ date: today, v: balance });
+    if (series.pts.length < 2) return null;
+  }
   if (series.pts.length < 2)
     return (
       <section className="mt-4 rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">
@@ -668,13 +674,13 @@ function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | n
   const ch = first > 0 ? ((last - first) / first) * 100 : 0;
   const up = ch >= 0;
   // A balance also moves when money goes in or is taken out: no gain or loss colours.
-  const color = balance ? "var(--brand)" : up ? "var(--ok)" : "var(--danger)";
+  const color = balance != null ? "var(--brand)" : up ? "var(--ok)" : "var(--danger)";
   return (
     <section className="mt-4 rounded-2xl border border-line bg-surface p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-semibold">{series.kind === "price" ? "Price" : balance ? "Balance" : "Value"} over time</h2>
-          {!balance && <p className={cn("num text-[13px] font-semibold", up ? "text-ok" : "text-danger")}>
+          <h2 className="text-[15px] font-semibold">{series.kind === "price" ? "Price" : balance != null ? "Balance" : "Value"} over time</h2>
+          {balance == null && <p className={cn("num text-[13px] font-semibold", up ? "text-ok" : "text-danger")}>
             {up ? "▲" : "▼"} {formatPct(Math.abs(ch))} in {range === "1m" ? "1 month" : range === "3m" ? "3 months" : range === "6m" ? "6 months" : "1 year"}
           </p>}
         </div>
@@ -693,8 +699,8 @@ function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | n
             <XAxis dataKey="date" tickFormatter={(d) => formatDate(d, "short")} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={40} />
             <YAxis tick={tick} tickLine={false} axisLine={false} width={52} domain={["auto", "auto"]} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v >= 100 ? String(Math.round(v)) : Number(v).toFixed(1))} />
             {cost != null && series.kind === "price" && <ReferenceLine y={cost} stroke="var(--ink-3)" strokeDasharray="4 4" label={{ value: `You bought at ${fmt(cost)}`, position: "insideTopLeft", fill: "var(--ink-3)", fontSize: 11 }} />}
-            <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[[series.kind === "price" ? "Price" : balance ? "Balance" : "Value", fmt(Number(payload[0].value))]]} /> : null)} />
-            <Area type={balance ? "stepAfter" : "monotone"} dataKey="v" stroke={color} strokeWidth={2} fill="url(#hfill)" />
+            <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[[series.kind === "price" ? "Price" : balance != null ? "Balance" : "Value", fmt(Number(payload[0].value))]]} /> : null)} />
+            <Area type={balance != null ? "stepAfter" : "monotone"} dataKey="v" stroke={color} strokeWidth={2} fill="url(#hfill)" />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -765,7 +771,7 @@ export function HoldingDetailScreen() {
         </div>
         )}
       </div>
-      <HoldingChart id={i.id} cost={avgCost} fmt={m} balance={!!pf} />
+      <HoldingChart id={i.id} cost={avgCost} fmt={m} balance={pf?.balance} />
       <div className="mt-4">
         {!pf && i.invested_amount > 0 && (
           <section className="mb-4 rounded-2xl border border-line bg-surface p-3 sm:px-4">
