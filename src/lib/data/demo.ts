@@ -230,11 +230,14 @@ export function buildDemoDataset(today: string = todayISO("Asia/Kolkata")): Data
   const tcs = inv({ type: "stock", name: "Tata Consultancy Services", institution: "Zerodha", identifier: "TCS", asset_class: "equity", units: 10, avg_cost: 3_420, current_price: 3_052, invested_amount: 34_200, value_as_of: addDays(today, -1), start_date: dom(-20, 3) });
   const hdfcb = inv({ type: "stock", name: "HDFC Bank", institution: "Zerodha", identifier: "HDFCBANK", asset_class: "equity", units: 25, avg_cost: 1_480, current_price: 1_962, invested_amount: 37_000, value_as_of: addDays(today, -1), start_date: dom(-30, 11) });
   const epf = inv({ type: "epf", name: "EPF — Acme Systems", institution: "EPFO", identifier: "UAN 1012 3456 7890", asset_class: "debt", current_value: 3_85_420, invested_amount: 3_10_000, value_as_of: dom(-2, 28), start_date: dom(-62, 1), employee_contribution: 5_400, employer_contribution: 1_950, pension_contribution: 1_250, notes: "Balance from the EPFO passbook" });
+  // An earlier employer's account, with some money already taken out.
+  const epfOld = inv({ type: "epf", name: "EPF — Zenith Labs", institution: "EPFO", asset_class: "debt", current_value: 78_400, invested_amount: 71_000, pension_balance: 22_500, value_as_of: dom(-2, 28), start_date: dom(-98, 1), notes: "Earlier job" });
+  addTx({ date: dom(-4, 12), type: "invest_sell", amount: 40_000, investment_id: epfOld.id, description: "EPF withdrawal", tags: ["opening"] });
   const ppf = inv({ type: "ppf", name: "PPF — SBI", institution: "State Bank of India", asset_class: "debt", current_value: 1_24_600, invested_amount: 1_05_000, value_as_of: dom(-6, 31), start_date: dom(-40, 1), interest_rate: 7.1, maturity_date: dom(140, 31) });
   const fd = inv({ type: "fd", name: "SBI Fixed Deposit", institution: "State Bank of India", asset_class: "debt", current_value: 50_000, invested_amount: 50_000, value_as_of: dom(-5, 14), start_date: dom(-5, 14), interest_rate: 7.1, maturity_date: dom(7, 14) });
   const sgb = inv({ type: "gold", name: "Sovereign Gold Bond 2023-24", institution: "RBI", asset_class: "gold", units: 6, avg_cost: 6_199, current_price: 9_840, invested_amount: 37_194, value_as_of: addDays(today, -3), start_date: dom(-24, 1) });
   const scooter = inv({ type: "vehicle", name: "Honda Activa 6G", asset_class: "other", current_value: 72_000, invested_amount: 96_000, value_as_of: today, start_date: dom(-10, 1), expected_return: -12 });
-  const investments = [ppfas, nifty, tcs, hdfcb, epf, ppf, fd, sgb, scooter];
+  const investments = [ppfas, nifty, tcs, hdfcb, epf, epfOld, ppf, fd, sgb, scooter];
   for (const i of [ppfas, nifty]) {
     for (const o of occurrences({ frequency: "monthly", start_date: start, day_of_month: i.sip_day }, start, today)) {
       const price = (i.current_price ?? 1) * (0.94 + rand() * 0.08);
@@ -350,6 +353,9 @@ export function buildDemoDataset(today: string = todayISO("Asia/Kolkata")): Data
       { id: id(), investment_id: epf.id, date: dom(-14, 31), value: 2_96_800, note: "Passbook" },
       { id: id(), investment_id: epf.id, date: dom(-8, 30), value: 3_38_900, note: "Passbook" },
       { id: id(), investment_id: epf.id, date: dom(-2, 28), value: 3_85_420, note: "Passbook" },
+      { id: id(), investment_id: epfOld.id, date: dom(-14, 31), value: 1_12_300, note: "Passbook" },
+      { id: id(), investment_id: epfOld.id, date: dom(-8, 30), value: 1_18_400, note: "Passbook" },
+      { id: id(), investment_id: epfOld.id, date: dom(-4, 12), value: 78_400, note: "Passbook" },
     ],
     lendings,
     reserves,
