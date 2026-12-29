@@ -32,6 +32,7 @@ import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section"
 import { v2Crumbs } from "@/lib/v2/routes";
 import type { ChitPosition } from "@/lib/engine/ledger";
 import { averageCost } from "@/lib/v2/average-cost";
+import { isProvident, providentFigures } from "@/lib/v2/epf";
 import { CardActions, cardDatesLabel } from "./card-actions";
 
 const tick = { fill: "var(--ink-3)", fontSize: 11.5 };
@@ -564,8 +565,18 @@ export function ChitTile({ cp, onClick, index }: { cp: ChitPosition; onClick?: (
   );
 }
 
+/** What went into an EPF or PPF account and what was taken out. */
+function ProvidentLine({ putIn, takenOut, fmt }: { putIn: number; takenOut: number; fmt: (n: number) => string }) {
+  return (
+    <span className="num mt-1.5 flex flex-wrap justify-between gap-x-3 text-[12px] opacity-85">
+      <span>{fmt(putIn)} put in</span>
+      {takenOut > 0 && <span>{fmt(takenOut)} taken out</span>}
+    </span>
+  );
+}
+
 export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: () => void; index?: number }) {
-  const { positions, ctx } = useFinance();
+  const { ds, positions, ctx, today } = useFinance();
   const series = useHoldingSeries(id);
   const gid = useId().replace(/:/g, "");
   const p = positions.investments.get(id);
@@ -579,7 +590,9 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
   const xy = pts.map((v, k) => [(k / Math.max(1, pts.length - 1)) * 100, 34 - ((v - lo) / (hi - lo || 1)) * 30] as const);
   const line = xy.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).join(" ");
   const change = pts.length >= 2 && pts[0] > 0 ? ((pts.at(-1)! - pts[0]) / pts[0]) * 100 : null;
-  const chUp = (change ?? 0) >= 0;
+  // EPF and PPF: a balance moves with deposits and withdrawals, so its line says nothing about profit or loss.
+  const pf = isProvident(i.type) ? providentFigures(p, ds.transactions, today) : null;
+  const chUp = pf != null || (change ?? 0) >= 0;
   const cost = averageCost(p);
   const monthly = i.employee_contribution + i.employer_contribution;
   return (
@@ -588,7 +601,7 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
       name={i.name}
       sub={`${INVESTMENT_TYPE_LABEL[i.type] ?? "Saving"}${i.institution ? ` · ${i.institution}` : ""}`}
       pill={
-        p.invested > 0 && (
+        !pf && p.invested > 0 && (
           <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[12px] font-semibold shadow-sm", up ? "bg-[#16a34a]" : "bg-[#dc2626]")}>
             {up ? "▲" : "▼"} {formatPct(Math.abs(p.gainPct))}
           </span>
@@ -608,12 +621,15 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
               <polyline points={line} fill="none" stroke={chUp ? "#bbf7d0" : "#fecaca"} strokeWidth="1.8" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
               <circle cx={xy.at(-1)![0]} cy={xy.at(-1)![1]} r="1.6" fill="#fff" />
             </svg>
-            {change != null && (
+            {change != null && !pf && (
               <span className="absolute right-0 top-0 rounded-full bg-black/25 px-1.5 py-0.5 text-[10.5px] font-semibold backdrop-blur-sm">
                 {series.kind === "price" ? "1Y" : "Since first"} {chUp ? "+" : ""}{formatPct(change)}
               </span>
             )}
+            {pf && <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={(n) => formatMoney(n, c)} />}
           </>
+        ) : pf ? (
+          <ProvidentLine putIn={pf.putIn} takenOut={pf.takenOut} fmt={(n) => formatMoney(n, c)} />
         ) : cost != null && p.price != null ? (
           <CostTrack cost={cost} now={p.price} fmt={(n) => formatMoney(n, c, { decimals: n < 100 })} />
         ) : (
@@ -624,8 +640,8 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
           </span>
         )
       }
-      left={["Value", formatMoney(p.value, c)]}
-      right={[up ? "Profit" : "Loss", formatMoney(p.gain, c, { sign: true })]}
+      left={[pf ? "Balance" : "Value", formatMoney(p.value, c)]}
+      right={pf ? [pf.interest >= 0 ? "Interest" : "Below put in", formatMoney(pf.interest, c)] : [up ? "Profit" : "Loss", formatMoney(p.gain, c, { sign: true })]}
       ariaLabel={`${i.name}: ${formatMoney(p.value, c)}`}
       onClick={onClick}
       index={index}
@@ -634,12 +650,19 @@ export function HoldingTile({ id, onClick, index = 0 }: { id: string; onClick?: 
 }
 
 /** Price (or value) history with a range picker and your average buying price as a line. */
-function HoldingChart({ id, cost, fmt }: { id: string; cost: number | null; fmt: (n: number) => string }) {
+function HoldingChart({ id, cost, fmt, balance }: { id: string; cost: number | null; fmt: (n: number) => string; /** EPF and PPF: the balance now. */ balance?: number }) {
   const { today } = useFinance();
   const series = useHoldingSeries(id);
-  const [range, setRange] = useState<"1m" | "3m" | "6m" | "1y">("6m");
+  const [range, setRange] = useState<"1m" | "3m" | "6m" | "1y">(balance != null ? "1y" : "6m");
   const from = addDays(today, range === "1m" ? -31 : range === "3m" ? -92 : range === "6m" ? -183 : -366);
   const data = series.pts.filter(([d]) => d >= from).map(([date, v]) => ({ date, v }));
+  if (balance != null) {
+    // A balance holds between entries: carry the earlier one to the start of the range, and end on today's.
+    const before = series.pts.filter(([d]) => d < from).at(-1);
+    if (before) data.unshift({ date: from, v: before[1] });
+    if (data.at(-1)?.date !== today) data.push({ date: today, v: balance });
+    if (series.pts.length < 2) return null;
+  }
   if (series.pts.length < 2)
     return (
       <section className="mt-4 rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">
@@ -650,15 +673,16 @@ function HoldingChart({ id, cost, fmt }: { id: string; cost: number | null; fmt:
   const last = data.at(-1)?.v ?? 0;
   const ch = first > 0 ? ((last - first) / first) * 100 : 0;
   const up = ch >= 0;
-  const color = up ? "var(--ok)" : "var(--danger)";
+  // A balance also moves when money goes in or is taken out: no gain or loss colours.
+  const color = balance != null ? "var(--brand)" : up ? "var(--ok)" : "var(--danger)";
   return (
     <section className="mt-4 rounded-2xl border border-line bg-surface p-4">
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-[15px] font-semibold">{series.kind === "price" ? "Price" : "Value"} over time</h2>
-          <p className={cn("num text-[13px] font-semibold", up ? "text-ok" : "text-danger")}>
+          <h2 className="text-[15px] font-semibold">{series.kind === "price" ? "Price" : balance != null ? "Balance" : "Value"} over time</h2>
+          {balance == null && <p className={cn("num text-[13px] font-semibold", up ? "text-ok" : "text-danger")}>
             {up ? "▲" : "▼"} {formatPct(Math.abs(ch))} in {range === "1m" ? "1 month" : range === "3m" ? "3 months" : range === "6m" ? "6 months" : "1 year"}
-          </p>
+          </p>}
         </div>
         <Segmented size="sm" value={range} onChange={setRange} options={[{ id: "1m", label: "1M" }, { id: "3m", label: "3M" }, { id: "6m", label: "6M" }, { id: "1y", label: "1Y" }]} />
       </div>
@@ -675,8 +699,8 @@ function HoldingChart({ id, cost, fmt }: { id: string; cost: number | null; fmt:
             <XAxis dataKey="date" tickFormatter={(d) => formatDate(d, "short")} tick={tick} tickLine={false} axisLine={{ stroke: "var(--line)" }} minTickGap={40} />
             <YAxis tick={tick} tickLine={false} axisLine={false} width={52} domain={["auto", "auto"]} tickFormatter={(v) => (v >= 1000 ? `${Math.round(v / 1000)}k` : v >= 100 ? String(Math.round(v)) : Number(v).toFixed(1))} />
             {cost != null && series.kind === "price" && <ReferenceLine y={cost} stroke="var(--ink-3)" strokeDasharray="4 4" label={{ value: `You bought at ${fmt(cost)}`, position: "insideTopLeft", fill: "var(--ink-3)", fontSize: 11 }} />}
-            <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[[series.kind === "price" ? "Price" : "Value", fmt(Number(payload[0].value))]]} /> : null)} />
-            <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill="url(#hfill)" />
+            <Tooltip content={({ active, payload }) => (active && payload?.[0] ? <Tip title={formatDate(String(payload[0].payload.date), "long")} rows={[[series.kind === "price" ? "Price" : balance != null ? "Balance" : "Value", fmt(Number(payload[0].value))]]} /> : null)} />
+            <Area type={balance != null ? "stepAfter" : "monotone"} dataKey="v" stroke={color} strokeWidth={2} fill="url(#hfill)" />
           </AreaChart>
         </ResponsiveContainer>
       </div>
@@ -686,7 +710,7 @@ function HoldingChart({ id, cost, fmt }: { id: string; cost: number | null; fmt:
 
 export function HoldingDetailScreen() {
   const id = useSearchParams().get("id");
-  const { ds, positions, ctx } = useFinance();
+  const { ds, positions, ctx, today } = useFinance();
   const ui = useUI.getState();
   const router = useRouter();
   const p = id ? positions.investments.get(id) : undefined;
@@ -703,6 +727,8 @@ export function HoldingDetailScreen() {
   const c = { ...ctx, currency: i.currency };
   const m = (n: number) => formatMoney(n, c, { decimals: true });
   const avgCost = averageCost(p);
+  const pf = isProvident(i.type) ? providentFigures(p, ds.transactions, today) : null;
+  const monthly = i.employee_contribution + i.employer_contribution;
   // Back to the tab it lives on (funds, stocks, EPF, commodities or other savings).
   const section = savingsSection(i);
   const back = `/my-money?tab=${section}`;
@@ -713,11 +739,26 @@ export function HoldingDetailScreen() {
         <div className="flex flex-col gap-3">
           <HoldingTile id={i.id} />
           <div className="flex flex-wrap gap-2">
-            <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id })}>Add purchase</Button>
-            <Button icon={<Undo2 className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_sell", investment_id: i.id })}>Record a sale</Button>
+            {pf ? (
+              <Button variant="primary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => ui.openEditor("valuation", undefined, { investment_id: i.id })}>Update balance</Button>
+            ) : (
+              <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id })}>Add purchase</Button>
+            )}
+            <Button icon={<Undo2 className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_sell", investment_id: i.id })}>{pf ? "Took money out" : "Record a sale"}</Button>
             <Button icon={<Pencil className="h-4 w-4" />} onClick={() => ui.openEditor("investment", i.id)}>Edit</Button>
           </div>
         </div>
+        {pf ? (
+          <div className="grid grid-cols-2 content-start gap-2 xl:grid-cols-3">
+            <Stat label="Balance" value={m(pf.balance)} note={i.value_as_of ? `Passbook ${formatDate(i.value_as_of, "short")}` : undefined} />
+            {pf.pension > 0 && <Stat label="PF part" value={m(pf.balance - pf.pension)} />}
+            {pf.pension > 0 && <Stat label="Pension part" value={m(pf.pension)} />}
+            <Stat label="Put in" value={m(pf.putIn)} />
+            <Stat label="Taken out" value={m(pf.takenOut)} />
+            <Stat label={pf.interest >= 0 ? "Interest" : "Below put in"} value={m(pf.interest)} tone={pf.interest > 0 ? "ok" : undefined} />
+            {i.type === "epf" && <Stat label="Goes in each month" value={monthly > 0 ? m(monthly) : "Nothing now"} />}
+          </div>
+        ) : (
         <div className="grid grid-cols-2 content-start gap-2 xl:grid-cols-3">
           <Stat label="Value today" value={m(p.value)} note={i.value_as_of ? `As of ${formatDate(i.value_as_of, "short")}` : undefined} />
           <Stat label="Money put in" value={m(p.invested)} />
@@ -728,10 +769,11 @@ export function HoldingDetailScreen() {
           <Stat label="Yearly return (XIRR)" value={p.xirr != null ? formatPct(p.xirr) : "—"} note={p.xirr == null ? "Needs more history" : undefined} tone={p.xirr != null ? (p.xirr >= 0 ? "ok" : "danger") : undefined} />
           {i.sip_active && i.sip_amount > 0 && <Stat label="Monthly SIP" value={m(i.sip_amount)} note={`on the ${i.sip_day ?? "—"}`} />}
         </div>
+        )}
       </div>
-      <HoldingChart id={i.id} cost={avgCost} fmt={m} />
+      <HoldingChart id={i.id} cost={avgCost} fmt={m} balance={pf?.balance} />
       <div className="mt-4">
-        {i.invested_amount > 0 && (
+        {!pf && i.invested_amount > 0 && (
           <section className="mb-4 rounded-2xl border border-line bg-surface p-3 sm:px-4">
             <h2 className="mb-1 px-1 text-[15px] font-semibold">Your investment</h2>
             <button type="button" onClick={() => ui.openEditor("investment", i.id)} className="flex w-full items-center gap-3 rounded-xl px-1 py-2.5 text-left transition-colors hover:bg-surface-2">
@@ -762,13 +804,13 @@ export function HoldingDetailScreen() {
             sign={(t) => (t.type === "invest_sell" ? t.amount : -t.amount)}
             month={month}
             setMonth={setMonth}
-            filters={[
+            filters={pf ? [{ id: "all", label: "All", test: () => true }] : [
               { id: "all", label: "All", test: () => true },
               { id: "buy", label: "Purchases", test: (t) => t.type === "invest_buy" },
               { id: "sell", label: "Sales", test: (t) => t.type === "invest_sell" },
             ]}
           />
-        ) : (
+        ) : pf ? null : (
           <EmptyState icon={Receipt} title={i.invested_amount > 0 ? "No later purchases yet" : "No purchases recorded"} body="Add each new purchase or SIP instalment to see it here." action={<Button onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id })}>Add purchase</Button>} />
         )}
       </div>

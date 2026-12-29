@@ -207,6 +207,8 @@ export interface Investment extends Owned {
   employee_contribution: number;
   employer_contribution: number;
   pension_contribution: number;
+  /** The part of an EPF balance held in the pension scheme (EPS). */
+  pension_balance?: number | null;
   is_international: boolean;
   currency: string;
   goal_id?: UUID | null;

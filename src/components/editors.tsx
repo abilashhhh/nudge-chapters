@@ -1,5 +1,6 @@
 "use client";
 
+import { epfBalanceUpdate, isProvident } from "@/lib/v2/epf";
 import { useMemo, useState } from "react";
 import { addDays, formatDate, startOfMonth } from "@/lib/dates";
 import { cn } from "@/lib/cn";
@@ -418,12 +419,12 @@ function ValuationEditor({ id, preset, onClose }: P) {
       initial={initial}
       fields={valuationFields}
       title={`Update value${inv ? ` · ${inv.name}` : ""}`}
-      description="Adds a point to this asset's history. The latest one becomes its current value."
+      description={inv && isProvident(inv.type) ? "Enter the latest passbook balance. If you took money out, record that with Took money out first." : "Adds a point to this asset's history. The latest one becomes its current value."}
       deleteLabel="Delete entry"
       onSaved={async (row) => {
         if (!inv) return;
         const latest = [...ds.investment_valuations.filter((v) => v.investment_id === inv.id && v.id !== row.id), row].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-        if (latest.id === row.id && inv.units == null) await patch("investments", inv.id, { current_value: row.value, value_as_of: row.date });
+        if (latest.id === row.id && inv.units == null) await patch("investments", inv.id, epfBalanceUpdate(inv, row.value, row.date));
       }}
     />
   );

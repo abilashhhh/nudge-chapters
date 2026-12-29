@@ -18,6 +18,7 @@ import { Sheet } from "../ui/sheet";
 import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { ChitTile } from "./detail-pages";
 import { CardStrip, HoldingCards, HoldingList, TabTop, type SummaryItem } from "./holding-list";
+import { isProvident, providentFigures, sumProvident } from "@/lib/v2/epf";
 import { HoldingTable, plClass } from "./holding-table";
 import { useView, ViewSwitch } from "./view-choice";
 import { savingsSection } from "@/lib/v2/savings-section";
@@ -296,9 +297,10 @@ function Chits() {
 
 function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks" | "epf" | "commodities" | "other" }) {
   const meta = SECTION[section];
-  const { ctx } = useFinance();
+  const { ds, ctx, today } = useFinance();
   const ui = useUI.getState();
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
+  const pf = (p: InvestmentPosition) => providentFigures(p, ds.transactions, today);
   const market = section === "stocks";
   const choice = useView(market ? "holdings" : meta.table, { fallback: section === "epf" ? "cards" : "list" });
   const sorted = useMemo(() => [...list].sort((a, b) => b.valueBase - a.valueBase), [list]);
@@ -316,9 +318,19 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
       />
     );
   const retirement = (t: string) => t === "epf" || t === "ppf" || t === "nps";
+  const total = sumProvident(list.map(pf));
+  // EPF and PPF: put in − taken out + interest = balance, so a withdrawal never reads as a loss.
+  const figures: SummaryItem[] = section === "epf" && list.every((p) => isProvident(p.investment.type))
+    ? [
+        { label: "Balance", value: <Money value={total.balance} />, note: total.pension > 0 ? <><Money value={total.pension} /> pension</> : undefined },
+        { label: "Put in", value: <Money value={total.putIn} /> },
+        { label: "Taken out", value: <Money value={total.takenOut} /> },
+        { label: total.interest >= 0 ? "Interest" : "Below put in", value: <Money value={total.interest} />, tone: total.interest > 0 ? "text-ok" : undefined },
+      ]
+    : savingsFigures(list, ctx);
   return (
     <div>
-      <TabTop items={savingsFigures(list, ctx)}>
+      <TabTop items={figures}>
         <ViewSwitch choice={choice} />
         <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: meta.addType })}>
           Add<span className="sr-only"> to {meta.label}</span>
@@ -337,8 +349,16 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
         columns={
           [
                 { key: "n", header: "Name", cell: (p) => <Cell2 icon={<EntityIcon kind="saving" name={p.investment.name} />} main={p.investment.name} sub={INVESTMENT_TYPE_LABEL[p.investment.type] ?? "Other"} /> },
-                { key: "i", header: "Put in", align: "right", wide: true, cell: (p) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
-                { key: "g", header: "Profit / loss", align: "right", wide: true, tableOnly: true, cell: (p) => <Money value={p.gain} decimals sign currency={p.investment.currency} className={plClass(p.gain)} /> },
+                ...(section === "epf"
+                  ? [
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={isProvident(p.investment.type) ? pf(p).putIn : p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "o", header: "Taken out", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={pf(p).takenOut} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Interest", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                    ]
+                  : [
+                      { key: "i", header: "Put in", align: "right" as const, wide: true, cell: (p: InvestmentPosition) => <Money value={p.invested} decimals currency={p.investment.currency} className="text-ink-2" /> },
+                      { key: "g", header: "Profit / loss", align: "right" as const, wide: true, tableOnly: true, cell: (p: InvestmentPosition) => <Money value={p.gain} decimals sign currency={p.investment.currency} className={plClass(p.gain)} /> },
+                    ]),
                 { key: "v", header: "Value today", align: "right", cell: (p) => <Money value={p.value} decimals currency={p.investment.currency} className="font-semibold" /> },
           ]
         }
@@ -348,8 +368,14 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
           return (
             <Details
               items={[
-                ["Money put in", m(p.invested)],
-                [p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)}${p.invested > 0 ? ` (${formatPct(p.gainPct)})` : ""}`}</span>],
+                ["Money put in", m(isProvident(i.type) ? pf(p).putIn : p.invested)],
+                ...((isProvident(i.type)
+                  ? [
+                      ["Taken out", m(pf(p).takenOut)],
+                      [p.gain < 0 ? "Below put in" : "Interest", m(p.gain)],
+                      ...(pf(p).pension > 0 ? [["Pension part", m(pf(p).pension)]] : []),
+                    ]
+                  : [[p.gain < 0 ? "Loss" : "Profit", <span key="g" className={plClass(p.gain)}>{`${m(p.gain)}${p.invested > 0 ? ` (${formatPct(p.gainPct)})` : ""}`}</span>]]) as [string, ReactNode][]),
                 ["Last updated", i.value_as_of ? formatDate(i.value_as_of, "short") : "–"],
                 ...(retirement(i.type) ? ([["Goes in each month", monthly > 0 ? m(monthly) : "–"]] as [string, string][]) : []),
                 ...(i.institution ? ([["Where", i.institution]] as [string, string][]) : []),
@@ -357,8 +383,13 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
               actions={
                 <>
                   <Button size="sm" variant="primary" onClick={() => ui.openEditor("valuation", undefined, { investment_id: i.id })}>
-                    Update value
+                    {isProvident(i.type) ? "Update balance" : "Update value"}
                   </Button>
+                  {isProvident(i.type) && (
+                    <Button size="sm" onClick={() => ui.openTx({ type: "invest_sell", investment_id: i.id })}>
+                      Took money out
+                    </Button>
+                  )}
                   <Button size="sm" variant="ghost" onClick={() => ui.openEditor("investment", i.id)}>
                     Edit
                   </Button>
