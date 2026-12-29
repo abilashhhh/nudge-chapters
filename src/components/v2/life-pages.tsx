@@ -137,7 +137,7 @@ function NoteGrid({ items, onOpen }: { items: LifeItem[]; onOpen: (id: string) =
             key={i.id}
             type="button"
             onClick={() => onOpen(i.id)}
-            className={cn("lift group flex h-60 w-full flex-col overflow-hidden rounded-2xl border bg-surface text-left transition-colors hover:border-line-strong hover:shadow-panel", i.status === "archived" ? "border-dashed border-line opacity-70" : "border-line")}
+            className={cn("lift group flex w-full sm:h-60 flex-col overflow-hidden rounded-2xl border bg-surface text-left transition-colors hover:border-line-strong hover:shadow-panel", i.status === "archived" ? "border-dashed border-line opacity-70" : "border-line")}
           >
             {photos.length > 0 && (
               <span className="relative block h-20 w-full shrink-0">
@@ -152,8 +152,8 @@ function NoteGrid({ items, onOpen }: { items: LifeItem[]; onOpen: (id: string) =
               </span>
               {i.body && (
                 <span className="relative mt-1.5 min-h-0 flex-1 overflow-hidden">
-                  <span className="block whitespace-pre-line text-[13.5px] leading-relaxed text-ink-2">{i.body}</span>
-                  <span className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-surface to-transparent" aria-hidden />
+                  <span className="whitespace-pre-line text-[13.5px] leading-relaxed text-ink-2 max-sm:line-clamp-4 sm:block">{i.body}</span>
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 hidden h-8 bg-gradient-to-t from-surface to-transparent sm:block" aria-hidden />
                 </span>
               )}
               <span className="mt-auto flex shrink-0 flex-wrap items-center gap-1.5 pt-2 text-[11.5px]">

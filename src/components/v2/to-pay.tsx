@@ -122,9 +122,9 @@ function Cards({ m }: { m: string }) {
     <>
     {cards.length > 0 && <Toolbar choice={choice} add={[["Card", () => ui.openEditor("card")]]} />}
     {cards.length > 0 && choice.cards && (
-      <section aria-label="Your cards" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+      <section aria-label="Your cards" className="mb-4 grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 sm:pb-2 lg:grid-cols-3">
         {cards.map((c, i) => (
-          <div key={c.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
+          <div key={c.id} className="min-w-0">
             <CardVisual
               card={c}
               index={i}
@@ -368,7 +368,7 @@ function Loans({ m: picked }: { m: string }) {
               header: "Name",
               cell: (r) => (r.kind === "loan" ? <Cell2 icon={<EntityIcon kind="loan" name={r.l.loan.name} />} main={r.l.loan.name} sub={r.l.loan.lender ?? TYPE[r.l.loan.type]} /> : <Cell2 icon={<EntityIcon kind="person" name={r.b.l.person} />} main={r.b.l.person} sub={r.b.l.track_separately ? "Borrowed · not counted" : "Borrowed"} />),
             },
-            { key: "m", header: "Monthly", align: "right", wide: false, cell: (r) => (r.kind === "loan" ? m(r.l.state.emi) : "–") },
+            { key: "m", header: "Monthly", align: "right", wide: false, empty: (r) => r.kind !== "loan", cell: (r) => (r.kind === "loan" ? m(r.l.state.emi) : "–") },
             {
               key: "left",
               header: "Still to pay",

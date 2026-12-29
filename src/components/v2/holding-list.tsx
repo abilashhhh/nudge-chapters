@@ -97,12 +97,12 @@ export interface HoldingGroup {
   rows: { p: InvestmentPosition; note?: string }[];
 }
 
-/** A row of cards you swipe on phones; a grid on wider screens. */
+/** Cards one below the other at full width on phones; a grid on wider screens. */
 export function CardStrip({ label, children }: { label: string; children: ReactNode[] }) {
   return (
-    <section aria-label={label} className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
+    <section aria-label={label} className="grid grid-cols-1 gap-3 pt-1 sm:grid-cols-2 sm:pb-2 lg:grid-cols-3">
       {children.map((c, i) => (
-        <div key={i} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
+        <div key={i} className="min-w-0">
           {c}
         </div>
       ))}
