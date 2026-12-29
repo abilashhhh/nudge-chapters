@@ -42,7 +42,7 @@ export function ToPayScreen() {
   const late = dueFigures(now, tab);
   return (
     <>
-      <V2PageHeader title="To Pay" />
+      <V2PageHeader title="To Pay" tab={tab} />
       <Tabs<Tab>
         className="mb-3"
         value={tab}

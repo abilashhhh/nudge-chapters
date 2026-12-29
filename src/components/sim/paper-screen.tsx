@@ -66,7 +66,7 @@ export function PaperTradingScreen() {
   const open = (s: string) => go({ stock: s });
   return (
     <>
-      <V2PageHeader title="Paper Trading" shortTitle="Paper Trading" actions={<MarketPill />} />
+      <V2PageHeader title="Paper Trading" tab={view.tab} actions={<MarketPill />} />
       <AccountStrip />
       <Tabs<SimTab>
         className="mb-4"

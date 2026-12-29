@@ -400,6 +400,10 @@ export interface Preferences {
   theme?: "system" | "light" | "dark";
   /** Live prices for stocks and mutual funds, fetched when the app opens. `codes` = what each holding was matched to by name. */
   livePrices?: { off?: boolean; codes?: Record<string, { code: string; matched?: string }> };
+  /** IPO dates: also SME issues, and whether to push them to this person's phones (read by the ipo-feed function). */
+  ipoAlerts?: { sme?: boolean; push?: boolean };
+  /** Grey market premium you typed for an IPO, ₹ per share, and the day you typed it. No source gives it. */
+  ipoPremiums?: Record<string, { v: number; on: string }>;
   /** Bank SMS import: add confident matches without asking, and match balances to the SMS. */
   sms?: { autoAdd?: boolean; matchBalance?: boolean; selfNames?: string[] };
   /** Tax estimate: amounts you typed in (anything left out comes from your data). */
@@ -470,7 +474,7 @@ export interface Profile {
   updated_at?: string;
 }
 
-export type AlertModule = "bills" | "cards" | "loans" | "chits" | "sip" | "income" | "lending" | "goals" | "balance" | "spending";
+export type AlertModule = "bills" | "cards" | "loans" | "chits" | "sip" | "income" | "lending" | "goals" | "balance" | "spending" | "ipo";
 
 // ---------------------------------------------------------------------------
 // Personal system: tasks, checklists, notes, reminders, wishlist

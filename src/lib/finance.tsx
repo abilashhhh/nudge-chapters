@@ -5,6 +5,8 @@
 import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
 import { addDays, addMonths, endOfMonth, startOfMonth, todayISO } from "./dates";
 import { buildAlerts, type Alert } from "./engine/alerts";
+import { ipoAlerts } from "./ipo";
+import { useIpoFeed } from "./ipo-feed";
 import { resolveAssumptions } from "./engine/defaults";
 import { buildEvents, type FinEvent } from "./engine/events";
 import { emergencyFund, goalProgress, type EmergencyFund, type GoalProgress } from "./engine/goals";
@@ -101,8 +103,19 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
     last.current = next;
     return next;
   }, [ds]);
-  if (!value) return null;
-  return <FinanceContext.Provider value={value}>{children}</FinanceContext.Provider>;
+  // IPO dates come from the live list, not your money data, so they join the alerts here.
+  const ipos = useIpoFeed((s) => s.feed?.ipos);
+  const withIpos = useMemo(() => {
+    if (!value || !ipos?.length) return value;
+    const prefs = value.ds.profile.preferences;
+    if (prefs?.notifications?.modules?.ipo === false) return value;
+    const extra = ipoAlerts(ipos, value.ds.ipo_applications ?? [], value.today, !!prefs?.ipoAlerts?.sme)
+      .filter((a) => !prefs?.dismissedAlerts?.[a.key])
+      .map((a): Alert => ({ key: a.key, priority: a.yours ? "normal" : "info", module: "ipo", title: a.title, body: a.body, date: a.date, href: "/trading?tab=ipos" }));
+    return extra.length ? { ...value, alerts: [...value.alerts, ...extra] } : value;
+  }, [value, ipos]);
+  if (!withIpos) return null;
+  return <FinanceContext.Provider value={withIpos}>{children}</FinanceContext.Provider>;
 }
 
 /** Month metrics for the month picked in any MonthPicker (today's month by default). */

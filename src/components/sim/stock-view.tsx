@@ -7,11 +7,13 @@ import { cn } from "@/lib/cn";
 import { charges, fillPrice, ist, type OrderType, type Product, type Side } from "@/lib/sim/core";
 import { addToWatchlist, newClientId, removeFromWatchlist, simCall, useSim, type Candle, type SimOrder } from "@/lib/sim/store";
 import { ticker } from "@/lib/sim/universe";
+import { v2Crumbs } from "@/lib/v2/routes";
+import { Breadcrumbs } from "../ui/breadcrumbs";
 import { Button } from "../ui/button";
 import { Field, NumberInput } from "../ui/form";
 import { Segmented } from "../ui/misc";
 import { INDICATORS, PriceChart, type Indicator } from "./price-chart";
-import { Box, Fresh, Mono, inr, pct, plTone, price, signed, usePortfolio } from "./shared";
+import { Box, Fresh, Mono, SIM_PATH, inr, pct, plTone, price, signed, usePortfolio } from "./shared";
 
 const TFS = [
   { id: "1m", label: "1m", intraday: true },
@@ -69,6 +71,7 @@ export function StockView({ symbol, onBack }: { symbol: string; onBack: () => vo
 
   return (
     <div>
+      <Breadcrumbs trail={[...v2Crumbs(SIM_PATH), { label: q?.name ?? ticker(symbol), href: "" }]} className="mb-2" />
       <button type="button" onClick={onBack} className="mb-3 inline-flex h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-[13.5px] font-medium text-ink-2 hover:text-ink">
         <ArrowLeft className="h-4 w-4" aria-hidden /> Back
       </button>

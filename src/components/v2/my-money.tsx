@@ -43,7 +43,7 @@ export function MyMoneyScreen() {
   const tab: Tab = visible.includes(tab0) ? tab0 : "accounts";
   return (
     <>
-      <V2PageHeader title="My Money" />
+      <V2PageHeader title="My Money" tab={tab} />
       <SummaryStrip
         className="mb-3"
         items={[

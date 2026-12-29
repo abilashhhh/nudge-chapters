@@ -22,7 +22,7 @@ export function DailyScreen() {
   const remindersSoon = open.filter((i) => i.kind === "reminder" && i.due_date && i.due_date <= addDays(today, 7)).length;
   return (
     <>
-      <V2PageHeader title="Daily" />
+      <V2PageHeader title="Daily" tab={tab} />
       <Tabs<Tab>
         className="mb-4"
         value={tab}

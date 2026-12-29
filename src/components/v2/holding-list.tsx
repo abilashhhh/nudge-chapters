@@ -5,8 +5,7 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
-import { useFinance } from "@/lib/finance";
-import { formatPct, toBase } from "@/lib/money";
+import { formatPct } from "@/lib/money";
 import { averageCost } from "@/lib/v2/average-cost";
 import { Money } from "../money";
 import { Segmented } from "../ui/misc";
@@ -120,23 +119,15 @@ function subscribe(l: () => void) {
 }
 
 /** What you own as a list, as cards, or both. The choice is shared by stocks and funds and kept on this device. */
-export function HoldingsView({ groups, label, title, total }: { groups: HoldingGroup[]; label: string; title: string; total?: boolean }) {
-  const { ctx } = useFinance();
+export function HoldingsView({ groups, label, title }: { groups: HoldingGroup[]; label: string; title: string }) {
   const router = useRouter();
   const view = useSyncExternalStore(subscribe, readView, () => "list" as const);
   const all = groups.flatMap((g) => g.rows.map((r) => r.p)).sort((a, b) => b.valueBase - a.valueBase);
-  const value = all.reduce((s, p) => s + p.valueBase, 0);
-  const gain = all.reduce((s, p) => s + p.valueBase - toBase(p.invested, p.investment.currency, ctx), 0);
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <h2 className="min-w-0 text-[14px] font-semibold">
           {title}
-          {total && (
-            <span className="ml-2 whitespace-nowrap text-[13px] font-normal text-ink-2">
-              <Money value={value} /> <Money value={gain} sign tone="pl" className="text-[12px]" />
-            </span>
-          )}
         </h2>
         <div role="group" aria-label="Show as" className="shrink-0">
           <Segmented size="sm" value={view} onChange={saveView} options={VIEWS} />

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, CreditCard as CardIcon, Pencil, Plus, Receipt, RefreshCw, Search, Undo2, Wallet,
+  ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarClock, ChevronLeft, CreditCard as CardIcon, Pencil, Plus, Receipt, RefreshCw, Search, Undo2, Wallet,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -18,6 +18,7 @@ import { useUI } from "@/lib/ui";
 import { coveredBill } from "@/lib/v2/bill-edit";
 import { holdingColors } from "@/lib/v2/card-skins";
 import { Money } from "../money";
+import { Breadcrumbs } from "../ui/breadcrumbs";
 import { Button } from "../ui/button";
 import { EmptyState, Segmented } from "../ui/misc";
 import { useHoldingHistory } from "../price-refresher";
@@ -28,16 +29,25 @@ import { cardToPay, useCardBillsAhead } from "./card-flip";
 import { LoanPlanSheet } from "./loan-sheet";
 import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
 import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section";
+import { v2Crumbs } from "@/lib/v2/routes";
 import { averageCost } from "@/lib/v2/average-cost";
 import { CardActions, cardDatesLabel } from "./card-actions";
 
 const tick = { fill: "var(--ink-3)", fontSize: 11.5 };
 
-function Back({ href, label }: { href: string; label: string }) {
+/** Top of a detail page: back to its list, the breadcrumb trail, and the open item's name in large type. */
+function DetailHeader({ href, title }: { href: string; title: string }) {
+  const parents = v2Crumbs(...(href.split("?") as [string, string?]));
   return (
-    <Link href={href} className="mb-4 inline-flex h-9 items-center gap-2 rounded-xl border border-line bg-surface px-3 text-[13.5px] font-medium text-ink-2 hover:text-ink">
-      <ArrowLeft className="h-4 w-4" aria-hidden /> {label}
-    </Link>
+    <div className="mb-4 flex min-w-0 items-center gap-2 lg:mb-5">
+      <Link href={href} aria-label={`Back to ${parents.at(-1)?.label ?? "Home"}`} className="no-print inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-line bg-surface text-ink-2 hover:text-ink">
+        <ChevronLeft className="h-4 w-4" aria-hidden />
+      </Link>
+      <div className="min-w-0">
+        <Breadcrumbs trail={[...parents, { label: title, href: "" }]} />
+        <h1 className="display truncate text-[22px] font-semibold leading-tight lg:text-[30px]">{title}</h1>
+      </div>
+    </div>
   );
 }
 
@@ -214,7 +224,7 @@ export function CardDetailScreen() {
   if (!card || !cp)
     return (
       <>
-        <Back href="/to-pay?tab=cards" label="Credit cards" />
+        <DetailHeader href="/to-pay?tab=cards" title="Card not found" />
         <EmptyState icon={CardIcon} title="Card not found" body="It may have been deleted." />
       </>
     );
@@ -238,7 +248,7 @@ export function CardDetailScreen() {
   const prevMonth = months.at(-2)!.amount;
   return (
     <>
-      <Back href="/to-pay?tab=cards" label="Credit cards" />
+      <DetailHeader href="/to-pay?tab=cards" title={card.name} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <CardVisual
@@ -376,7 +386,7 @@ export function AccountDetailScreen() {
   if (!a)
     return (
       <>
-        <Back href="/my-money?tab=accounts" label="Bank accounts" />
+        <DetailHeader href="/my-money?tab=accounts" title="Account not found" />
         <EmptyState icon={Wallet} title="Account not found" body="It may have been deleted." />
       </>
     );
@@ -387,7 +397,7 @@ export function AccountDetailScreen() {
   const cur = months.at(-1)!;
   return (
     <>
-      <Back href="/my-money?tab=accounts" label="Bank accounts" />
+      <DetailHeader href="/my-money?tab=accounts" title={a.name} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <AccountVisual account={a} balance={<Money value={bal} decimals currency={a.currency} className="text-inherit" />} onClick={() => ui.openEditor("account", a.id)} />
@@ -625,7 +635,7 @@ export function HoldingDetailScreen() {
   if (!p)
     return (
       <>
-        <Back href="/my-money" label="My Money" />
+        <DetailHeader href="/my-money?tab=all" title="Not found" />
         <EmptyState icon={Wallet} title="Not found" body="It may have been deleted." />
       </>
     );
@@ -638,7 +648,7 @@ export function HoldingDetailScreen() {
   const back = `/my-money?tab=${section}`;
   return (
     <>
-      <Back href={back} label={SAVINGS_SECTION_LABEL[section]} />
+      <DetailHeader href={back} title={i.name} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
           <HoldingTile id={i.id} />
