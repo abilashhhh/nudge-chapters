@@ -24,6 +24,7 @@ import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
 import { useTraining } from "../training/actions";
 import { EntityIcon } from "./entity-icon";
+import { FundExplorer } from "./fund-explorer";
 import { IpoTab } from "./ipo";
 import { HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
@@ -124,6 +125,7 @@ export function TradingScreen() {
       {tab === "trades" && <Positional trades={trades.filter((t) => t.segment !== "intraday")} onOpen={openTrade} onAdd={() => addTrade("swing")} />}
       {tab === "holdings" && <Holdings />}
       {tab === "funds" && <Funds />}
+      {tab === "funds" && <FundExplorer />}
       {tab === "ipos" && (
         <IpoTab
           apps={ipos}

@@ -57,6 +57,21 @@ jobs:
       # GitHub Pages runs Jekyll by default, which hides folders starting with "_" (like _next).
       - run: touch out/.nojekyll
 
+      # Mutual fund figures, collected on weekdays by fund-data.yml. Without them the fund explorer says so.
+      - name: Fetch fund data
+        continue-on-error: true
+        uses: actions/checkout@v4
+        with:
+          ref: fund-data
+          path: fund-data
+      - name: Add fund data
+        run: |
+          if [ -f fund-data/list.json ]; then
+            mkdir -p out/funds && cp -r fund-data/list.json fund-data/d out/funds/
+          else
+            echo "No fund data yet"
+          fi
+
       # Which build this is. Open tabs check it and reload themselves when a newer one is live.
       - run: echo "{\"id\":\"${GITHUB_SHA::12}\"}" > out/version.json
 
