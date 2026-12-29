@@ -1,8 +1,8 @@
 "use client";
 
 /** Markets → IPOs: the live list (open, upcoming, recently closed) with the ones you applied for marked apart. */
-import { BadgeCheck, BellRing, CalendarClock, CircleCheck, CircleHelp, CircleX, ChevronDown, ExternalLink, LayoutGrid, List as ListIcon, Lock, Plus, RefreshCw, Rocket, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { BadgeCheck, BellRing, CalendarClock, CircleCheck, CircleHelp, CircleX, ChevronDown, ExternalLink, Lock, Plus, RefreshCw, Rocket, Search, SlidersHorizontal, TriangleAlert } from "lucide-react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { cn } from "@/lib/cn";
 import { formatDate, relativeDays } from "@/lib/dates";
@@ -19,6 +19,8 @@ import { Button } from "../ui/button";
 import { AmountInput, Field, NumberInput, Select, Switch } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
+import { Cell2, DataTable } from "./data-table";
+import { useView, ViewSwitch } from "./view-choice";
 
 type View = Stage | "mine";
 const STAGE_WORD: Record<Stage, string> = { open: "Open", upcoming: "Upcoming", closed: "Closed" };
@@ -77,35 +79,6 @@ function GmpSource() {
   );
 }
 
-// List or cards, remembered on this device.
-type Layout = "list" | "cards";
-const LAYOUT_KEY = "nudge:ipo-view";
-const listeners = new Set<() => void>();
-let layoutNow: Layout | null = null;
-function readLayout(): Layout {
-  if (layoutNow) return layoutNow;
-  let saved: string | null = null;
-  try {
-    saved = localStorage.getItem(LAYOUT_KEY);
-  } catch {
-    // Storage blocked: the choice lasts until the page is closed.
-  }
-  return (layoutNow = saved === "cards" ? "cards" : "list");
-}
-function saveLayout(v: Layout) {
-  layoutNow = v;
-  try {
-    localStorage.setItem(LAYOUT_KEY, v);
-  } catch {
-    // As above.
-  }
-  listeners.forEach((l) => l());
-}
-function subscribe(l: () => void) {
-  listeners.add(l);
-  return () => void listeners.delete(l);
-}
-
 export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; mine: ReactNode; onAdd: (preset?: Partial<IpoApplication>) => void; onEdit: (a: IpoApplication) => void }) {
   const { today } = useFinance();
   const { feed, busy, failed } = useIpoFeed();
@@ -124,7 +97,7 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
   const view: View = picked ?? (list.length || !apps.length ? "open" : "mine");
   const count = (s: Stage) => list.filter((i) => stageOf(i, today) === s).length;
   const rows = view === "mine" ? [] : findIpos(list, { ...q, stage: view }, apps, today);
-  const layout = useSyncExternalStore(subscribe, readLayout, () => "list" as const);
+  const choice = useView("IPOs");
   const current = openId ? list.find((i) => i.id === openId) ?? null : null;
 
   return (
@@ -144,14 +117,16 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
         <NoList busy={busy} configured={feed?.configured} failed={failed ?? feed?.error ?? null} onAdd={() => onAdd()} />
       ) : (
         <>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-3" aria-hidden />
               <input value={q.text} onChange={(e) => setQ({ ...q, text: e.target.value })} placeholder="Search IPOs" aria-label="Search IPOs, open or closed" className="h-11 w-full rounded-xl border border-line bg-surface pl-9 pr-3 text-[15px] outline-none focus:border-future" />
             </div>
             <Button variant="secondary" className="h-11 w-11 px-0" aria-label={filtering ? "Hide filters" : "Filter and sort"} aria-expanded={filtering} onClick={() => setFiltering(!filtering)} icon={<SlidersHorizontal className="h-4 w-4" />} />
-            <Button variant="secondary" className="h-11 w-11 px-0" aria-label={layout === "cards" ? "Show as a list" : "Show as cards"} onClick={() => saveLayout(layout === "cards" ? "list" : "cards")} icon={layout === "cards" ? <ListIcon className="h-4 w-4" /> : <LayoutGrid className="h-4 w-4" />} />
             {liveIposAvailable() && <Button variant="secondary" className="h-11 w-11 px-0" aria-label="IPO alerts" onClick={() => setAlertsOpen(true)} icon={<BellRing className="h-4 w-4" />} />}
+            <span className="flex max-sm:basis-full">
+              <ViewSwitch choice={choice} />
+            </span>
           </div>
           {(filtering || q.type !== "all" || q.mine !== "all" || q.sort !== "date") && (
             <div className="grid grid-cols-3 gap-2">
@@ -174,7 +149,9 @@ export function IpoTab({ apps, mine, onAdd, onEdit }: { apps: IpoApplication[]; 
             </div>
           )}
           {!rows.length && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">{q.text ? "No IPO matches that search." : `No ${view === "closed" ? "recently closed" : view} IPOs match.`}</p>}
-          {rows.length > 0 && (layout === "cards" ? <Cards rows={rows} onOpen={setOpenId} /> : <List rows={rows} onOpen={setOpenId} />)}
+          {rows.length > 0 && choice.cards && <Cards rows={rows} onOpen={setOpenId} />}
+          {rows.length > 0 && choice.list && <List rows={rows} onOpen={setOpenId} />}
+          {rows.length > 0 && choice.table && <Table rows={rows} onOpen={setOpenId} />}
           <div className="flex items-center justify-between gap-2">
             <p className="text-[12px] text-ink-3">
               <SourceLine />
@@ -255,6 +232,26 @@ function Cards({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) 
         </li>
       ))}
     </ul>
+  );
+}
+
+function Table({ rows, onOpen }: { rows: Row[]; onOpen: (id: string) => void }) {
+  const { ctx, today } = useFinance();
+  return (
+    <DataTable
+      look="table"
+      label="IPOs, as a table"
+      rows={rows}
+      rowKey={({ ipo }) => ipo.id}
+      onRow={({ ipo }) => onOpen(ipo.id)}
+      columns={[
+        { key: "n", header: "IPO", cell: ({ ipo, app }) => <Cell2 main={ipo.name} sub={app ? <MineTag app={app} /> : ipo.type === "sme" ? "SME" : undefined} /> },
+        { key: "w", header: "When", wide: true, cell: ({ ipo }) => whenLine(ipo, stageOf(ipo, today), today) },
+        { key: "m", header: "Lowest amount", align: "right", wide: true, cell: ({ ipo }) => (minInvestment(ipo) != null ? formatMoney(minInvestment(ipo)!, ctx) : "–") },
+        { key: "s", header: "Subscribed", align: "right", wide: true, cell: ({ ipo }) => (ipo.subscription != null ? xTimes(ipo.subscription) : "–") },
+        { key: "p", header: "1 lot", align: "right", cell: ({ ipo }) => <OneLot ipo={ipo} /> },
+      ]}
+    />
   );
 }
 

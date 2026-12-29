@@ -13,6 +13,7 @@ import { useStore } from "@/lib/store";
 import type { Habit } from "@/lib/types";
 import { Button } from "../ui/button";
 import { Select } from "../ui/form";
+import { DataTable } from "../v2/data-table";
 import { Badge, EmptyState, Panel, Progress, Segmented } from "../ui/misc";
 import { useRhythm, useRhythmActions } from "./actions";
 import { SortableList } from "./sortable";
@@ -493,45 +494,31 @@ function AnalyticsView({ month, setMonth, go, openHabit }: ViewCtx) {
 
 function ActivityTable({ report, onOpen }: { report: MonthReport; onOpen: (h: Habit) => void }) {
   return (
-    <Panel title="Each activity" description="Tap one for its full history, streaks and notes." flush>
-      <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[520px] text-[14px]">
-          <thead>
-            <tr className="border-b border-line text-left text-[12px] text-ink-3">
-              <th className="px-4 py-2 font-medium sm:px-5">Activity</th>
-              <th className="px-2 py-2 text-right font-medium">Done</th>
-              <th className="px-2 py-2 text-right font-medium">Missed</th>
-              <th className="px-2 py-2 text-right font-medium">Skipped</th>
-              <th className="px-2 py-2 text-right font-medium">Best run</th>
-              <th className="px-4 py-2 text-right font-medium sm:px-5">Completion</th>
-            </tr>
-          </thead>
-          <tbody>
-            {report.perHabit.map((p) => (
-              <tr key={p.habit.id} className="cursor-pointer border-b border-line last:border-0 hover:bg-surface-2" onClick={() => onOpen(p.habit)}>
-                <td className="px-4 py-2.5 sm:px-5">
-                  <button type="button" className="flex items-center gap-2 text-left font-medium" onClick={() => onOpen(p.habit)}>
-                    <span aria-hidden>{p.habit.icon}</span>
-                    {p.habit.name}
-                    {p.habit.archived && <Badge>Archived</Badge>}
-                  </button>
-                </td>
-                <td className="num px-2 text-right">{p.tally.completed}</td>
-                <td className="num px-2 text-right">{p.tally.missed}</td>
-                <td className="num px-2 text-right text-ink-3">{p.tally.skipped}</td>
-                <td className="num px-2 text-right">{p.bestStreak}</td>
-                <td className="px-4 sm:px-5">
-                  <div className="flex items-center justify-end gap-2">
-                    <Progress value={p.tally.rate ?? 0} className="hidden w-20 sm:block" label={`${p.habit.name} completion`} />
-                    <span className="num w-11 text-right font-semibold">{pctText(p.tally.rate)}</span>
-                  </div>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Panel>
+    <DataTable
+      title="Each activity"
+      label="Each activity"
+      rows={report.perHabit}
+      rowKey={(p) => p.habit.id}
+      onRow={(p) => onOpen(p.habit)}
+      columns={[
+        {
+          key: "n",
+          header: "Activity",
+          cell: (p) => (
+            <span className="flex items-center gap-2 font-medium">
+              <span aria-hidden>{p.habit.icon}</span>
+              {p.habit.name}
+              {p.habit.archived && <Badge>Archived</Badge>}
+            </span>
+          ),
+        },
+        { key: "d", header: "Done", align: "right", cell: (p) => p.tally.completed },
+        { key: "m", header: "Missed", align: "right", cell: (p) => p.tally.missed },
+        { key: "s", header: "Skipped", align: "right", wide: true, cell: (p) => p.tally.skipped },
+        { key: "b", header: "Best run", align: "right", wide: true, cell: (p) => p.bestStreak },
+        { key: "c", header: "Completion", align: "right", main: true, cell: (p) => <span className="font-semibold">{pctText(p.tally.rate)}</span> },
+      ]}
+    />
   );
 }
 
