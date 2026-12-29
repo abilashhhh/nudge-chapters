@@ -5,12 +5,11 @@ import { ChevronDown } from "lucide-react";
 import { useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { addMonths, formatMonth, formatMonthLong, monthKey, startOfMonth } from "@/lib/dates";
-import { isPending } from "@/lib/engine/events";
 import { monthMetrics, type MonthMetrics } from "@/lib/engine/metrics";
 import { useFinance } from "@/lib/finance";
 import { useStore } from "@/lib/store";
 import type { ISODate } from "@/lib/types";
-import { openingMonth, pickableMonths } from "@/lib/v2/due-month";
+import { dueFigures, openingMonth, pickableMonths, type DueSection } from "@/lib/v2/due-month";
 import { Money } from "../money";
 import { useMonth } from "../ui/month-picker";
 import { useGridRange } from "./month-grid";
@@ -21,12 +20,12 @@ export function useNextMonth(): MonthMetrics {
   return useMemo(() => monthMetrics(f.ds, f.positions, f.today, undefined, addMonths(startOfMonth(f.today), 1)), [f]);
 }
 
-/** The month To Pay shows and its figures: the one you picked, else the first with something to pay. */
-export function useDueMonth(): { sel: ISODate; month: MonthMetrics } {
+/** The month To Pay shows and its figures: the one you picked, else the first with something to pay in the open section. */
+export function useDueMonth(section: DueSection): { sel: ISODate; month: MonthMetrics } {
   const f = useFinance();
   const next = useNextMonth();
   const picked = useMonth((s) => s.month);
-  const sel = picked ?? openingMonth(f.today, f.month.unpaid.length, next.unpaid.length);
+  const sel = picked ?? openingMonth(f.today, dueFigures(f.month, section).count, dueFigures(next, section).count);
   const month = useMemo(
     () => (monthKey(sel) === f.month.month ? f.month : monthKey(sel) === next.month ? next : monthMetrics(f.ds, f.positions, f.today, undefined, sel)),
     [f, next, sel],
@@ -34,9 +33,8 @@ export function useDueMonth(): { sel: ISODate; month: MonthMetrics } {
   return { sel, month };
 }
 
-export const hasEstimate = (m: MonthMetrics) => m.unpaid.some((e) => e.estimated && isPending(e));
-
-export function DueMonths({ sel, className }: { sel: ISODate; className?: string }) {
+/** `section`: count only that part of To Pay in the amounts (everything when left out). */
+export function DueMonths({ sel, section, className }: { sel: ISODate; section?: DueSection; className?: string }) {
   const { today, month: now } = useFinance();
   const next = useNextMonth();
   const ahead = useStore((s) => s.ds?.profile.preferences?.gridAhead) ?? 6;
@@ -49,14 +47,14 @@ export function DueMonths({ sel, className }: { sel: ISODate; className?: string
     useGridRange.getState().setOffset(at < 0 || at > ahead ? at : 0);
   };
   const tabs = [
-    { m: cur, data: now },
-    { m: addMonths(cur, 1), data: next },
+    { m: cur, due: dueFigures(now, section) },
+    { m: addMonths(cur, 1), due: dueFigures(next, section) },
   ];
   const other = !tabs.some((t) => t.m === sel);
   const on = "bg-surface text-ink shadow-sm";
   return (
     <div className={cn("inline-flex max-w-full items-center gap-0.5 rounded-xl bg-surface-3 p-1", className)} role="group" aria-label="Month">
-      {tabs.map(({ m, data }) => (
+      {tabs.map(({ m, due }) => (
         <button
           key={m}
           type="button"
@@ -68,7 +66,7 @@ export function DueMonths({ sel, className }: { sel: ISODate; className?: string
         >
           {formatMonth(monthKey(m), false)}{" "}
           <span id={`due-${m}`}>
-            <Money value={data.unpaidAmount} projected={hasEstimate(data)} className="font-semibold" />
+            <Money value={due.left} projected={due.estimated} className="font-semibold" />
           </span>
         </button>
       ))}

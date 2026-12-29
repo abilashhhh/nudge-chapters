@@ -68,12 +68,14 @@ export function StatusWord({ status, className }: { status: OccStatus; className
 export function RhStat({ label, value, note, onClick, accent, className }: { label: ReactNode; value: ReactNode; note?: ReactNode; onClick?: () => void; accent?: boolean; className?: string }) {
   const body = (
     <>
-      <span className={cn("block text-[12.5px]", accent ? "opacity-75" : "text-ink-3")}>{label}</span>
-      <span className="display num mt-0.5 block truncate text-[20px] font-semibold leading-tight sm:text-[22px]">{value}</span>
-      {note && <span className={cn("mt-0.5 block truncate text-[11.5px]", accent ? "opacity-70" : "text-ink-3")}>{note}</span>}
+      <span className={cn("block truncate text-[12px]", accent ? "opacity-75" : "text-ink-3")}>{label}</span>
+      <span className="flex flex-wrap items-baseline gap-x-2">
+      <span className="num min-w-0 truncate text-[15px] font-semibold leading-snug sm:text-[16px]">{value}</span>
+      {note && <span className={cn("min-w-0 truncate text-[11.5px]", accent ? "opacity-70" : "text-ink-3")}>{note}</span>}
+      </span>
     </>
   );
-  const cls = cn("block min-w-0 rounded-2xl border p-3.5 text-left sm:p-4", className, accent ? "border-transparent bg-inverse text-on-inverse" : "border-line bg-surface", onClick && "transition-colors hover:border-line-strong");
+  const cls = cn("block min-w-0 rounded-xl border px-3 py-2 text-left", className, accent ? "border-transparent bg-inverse text-on-inverse" : "border-line bg-surface", onClick && "transition-colors hover:border-line-strong");
   return onClick ? (
     <button type="button" className={cn(cls, "w-full")} onClick={onClick}>
       {body}

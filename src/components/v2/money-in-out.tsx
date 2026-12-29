@@ -83,25 +83,25 @@ export function MoneyInOut({ month }: { month: string }) {
               setSide(id);
               setAll(false);
             }}
-            className={cn("min-w-0 rounded-xl border p-3 text-left transition-colors", side === id ? "border-inverse bg-inverse text-on-inverse" : "border-line hover:border-line-strong")}
+            className={cn("min-w-0 rounded-xl border px-3 py-2 text-left transition-colors", side === id ? "border-inverse bg-inverse text-on-inverse" : "border-line hover:border-line-strong")}
           >
             <span className={cn("flex items-center gap-1 text-[12px]", side === id ? "opacity-80" : "text-ink-3")}>
               <Icon className={cn("h-3.5 w-3.5", side !== id && tone)} aria-hidden />
               {label}
             </span>
-            <Money value={total} className={cn("num mt-0.5 block truncate text-[17px] font-semibold sm:text-[19px]", side === id && "text-inherit")} />
+            <Money value={total} className={cn("num block truncate text-[15px] font-semibold leading-snug sm:text-[16px]", side === id && "text-inherit")} />
           </button>
         ))}
-        <div className="min-w-0 rounded-xl border border-line p-3">
+        <div className="min-w-0 rounded-xl border border-line px-3 py-2">
           {data.earnedTotal > 0 ? (
             <>
               <span className="block text-[12px] text-ink-3">{net >= 0 ? "Left over" : "Overspent"}</span>
-              <Money value={Math.abs(net)} className={cn("num mt-0.5 block truncate text-[17px] font-semibold sm:text-[19px]", net < 0 && "text-danger")} />
+              <Money value={Math.abs(net)} className={cn("num block truncate text-[15px] font-semibold leading-snug sm:text-[16px]", net < 0 && "text-danger")} />
             </>
           ) : (
             <>
               <span className="block text-[12px] text-ink-3">Entries</span>
-              <span className="num mt-0.5 block truncate text-[17px] font-semibold sm:text-[19px]">{data.spent.length + data.earned.length}</span>
+              <span className="num block truncate text-[15px] font-semibold leading-snug sm:text-[16px]">{data.spent.length + data.earned.length}</span>
             </>
           )}
         </div>

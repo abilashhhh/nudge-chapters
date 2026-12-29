@@ -2,8 +2,47 @@
 // engine already worked out.
 
 import { addMonths, formatDate, formatMonth, monthKey, startOfMonth } from "../dates";
+import { isPending, type FinEvent } from "../engine/events";
+import type { MonthMetrics } from "../engine/metrics";
+import { round2 } from "../money";
 import type { ISODate } from "../types";
 import type { CellStatus } from "./grids";
+
+/** The parts of To Pay. "all" is every one of them together. */
+export type DueSection = "all" | "cards" | "bills" | "chits" | "loans";
+
+/** Which part of To Pay a payment belongs to. Anything that isn't a card bill, investment or loan is a bill. */
+export function sectionOf(e: Pick<FinEvent, "kind">): Exclude<DueSection, "all"> {
+  if (e.kind === "card_bill") return "cards";
+  if (e.kind === "chit" || e.kind === "sip") return "chits";
+  if (e.kind === "emi" || e.kind === "borrow_due") return "loans";
+  return "bills";
+}
+
+export interface DueFigures {
+  left: number;
+  count: number;
+  paid: number;
+  late: number;
+  lateCount: number;
+  /** Some of what's left is a forecast. */
+  estimated: boolean;
+}
+
+/** A month's figures for one part of To Pay, added up the same way as the whole month's. */
+export function dueFigures(month: Pick<MonthMetrics, "committedItems" | "unpaid" | "overdue" | "from">, section: DueSection = "all"): DueFigures {
+  const only = (list: FinEvent[]) => (section === "all" ? list : list.filter((e) => sectionOf(e) === section));
+  const left = only(month.unpaid);
+  const late = only(month.overdue);
+  return {
+    left: round2(left.reduce((s, e) => s + e.remaining, 0)),
+    count: left.length,
+    paid: round2(only(month.committedItems).reduce((s, e) => s + (e.date >= month.from ? e.paid : 0), 0)),
+    late: round2(late.reduce((s, e) => s + e.remaining, 0)),
+    lateCount: late.length,
+    estimated: left.some((e) => e.estimated && isPending(e)),
+  };
+}
 
 /** The month To Pay opens on: this month, or next once nothing is left to pay in this one. */
 export function openingMonth(today: ISODate, leftNow: number, leftNext: number): ISODate {

@@ -114,18 +114,18 @@ function AccountStrip() {
   const [busy, setBusy] = useState(false);
   return (
     <div className="mb-4">
-      <div className="mb-2 rounded-2xl bg-inverse p-4 text-on-inverse">
+      <div className="mb-2 rounded-xl bg-inverse px-4 py-2.5 text-on-inverse">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <p className="text-[12px] opacity-75">Virtual account value</p>
-            <p className="num text-[28px] font-semibold leading-tight">{inr(pf.equity)}</p>
+            <p className="num text-[20px] font-semibold leading-tight">{inr(pf.equity)}</p>
             <p className={cn("num text-[13px]", pf.total >= 0 ? "text-[#7ee2b8]" : "text-[#ffb4b6]")}>
               {signed(pf.total)} ({pct(pf.totalPct)}) since you started with {inr(pf.initial, true)}
             </p>
           </div>
           <div className="text-right">
             <p className="text-[12px] opacity-75">Cash to trade</p>
-            <p className="num text-[20px] font-semibold">{inr(pf.cash)}</p>
+            <p className="num text-[16px] font-semibold">{inr(pf.cash)}</p>
           </div>
         </div>
       </div>
