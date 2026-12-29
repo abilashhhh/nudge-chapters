@@ -354,7 +354,7 @@ export function WishlistScreen({ embedded }: { embedded?: boolean } = {}) {
                 return <Cell2 main={i.title} sub={<span className={cn("font-semibold", VERDICT_CLS[bw.verdict])}>{VERDICT_WORD[bw.verdict]}</span>} />;
               },
             },
-            { key: "p", header: "Price", align: "right", cell: (i) => (i.data?.current_price != null ? m(i.data.current_price) : "–") },
+            { key: "p", header: "Price", align: "right", total: (l) => m(l.reduce((s, i) => s + (i.data?.current_price ?? 0), 0)), cell: (i) => (i.data?.current_price != null ? m(i.data.current_price) : "–") },
           ]}
           details={(i) => {
             const bw = buyOrWait(i, { month, norms, ef, ctx });

@@ -41,6 +41,7 @@ export function PortfolioTab({ open }: { open: (s: string) => void }) {
       {groups.map((g) => {
         const rows = pf.holdings.filter((h) => h.product === g.id);
         if (!rows.length) return null;
+        const sum = (f: (h: (typeof rows)[number]) => number) => rows.reduce((s, h) => s + f(h), 0);
         return (
           <Box key={g.id} title={g.title} sub={g.sub}>
             {choice.cards && (
@@ -117,6 +118,21 @@ export function PortfolioTab({ open }: { open: (s: string) => void }) {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot>
+                  <tr className="border-t-2 border-ink align-top font-bold [&>td]:py-2.5">
+                    <td>Total</td>
+                    <td colSpan={3} />
+                    <td className="text-right">{inr(sum((h) => h.invested))}</td>
+                    <td className="text-right">{inr(sum((h) => h.current))}</td>
+                    <td className={cn("text-right", plTone(sum((h) => h.unrealized)))}>
+                      {signed(sum((h) => h.unrealized))}
+                      <span className="block text-[11px]">{pct((sum((h) => h.unrealized) / sum((h) => h.invested)) * 100)}</span>
+                    </td>
+                    <td className={cn("text-right", plTone(sum((h) => h.realized_pnl)))}>{signed(sum((h) => h.realized_pnl))}</td>
+                    <td className="text-right">{inr(sum((h) => h.charges))}</td>
+                    <td className="text-right">{pf.holdingsValue ? `${((sum((h) => h.current) / pf.holdingsValue) * 100).toFixed(1)}%` : "–"}</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>}
           </Box>

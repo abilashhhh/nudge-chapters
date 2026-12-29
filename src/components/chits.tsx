@@ -234,6 +234,13 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
       </span>
     );
   const range = rangeText(s, money);
+  const total = (f: (r: ChitInstallmentRow) => number) => s.rows.reduce((t, r) => t + f(r), 0);
+  // The same amount each row shows; an estimate as soon as one month isn't known yet.
+  const payableTotal = (
+    <span className={cn(s.rows.some((r) => r.payable == null && (r.paid == null || r.status === "partial")) && "projected")}>
+      {money(total((r) => r.payable ?? (r.paid != null && r.status !== "partial" ? r.paid : r.planned)))}
+    </span>
+  );
 
   return (
     <Sheet
@@ -294,6 +301,16 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
               </tr>
             ))}
           </tbody>
+          <tfoot className="num">
+            <tr className="border-t-2 border-ink font-bold">
+              <td className="px-3 py-2">Total</td>
+              <td className="px-3 py-2 text-right">{money(total((r) => r.base))}</td>
+              <td className="px-3 py-2 text-right">{formatMoney(total((r) => r.adjustment ?? 0), ctx, { sign: true })}</td>
+              <td className="px-3 py-2 text-right">{payableTotal}</td>
+              <td className="px-3 py-2 text-right">{money(total((r) => r.paid ?? 0))}</td>
+              <td colSpan={2} />
+            </tr>
+          </tfoot>
         </table>
       </div>
 
@@ -318,6 +335,10 @@ function InstallmentsView({ cp, onClose }: { cp: ChitPosition; onClose: () => vo
             </button>
           </li>
         ))}
+        <li className="num flex items-baseline justify-between gap-3 px-3 py-2.5 text-[14px] font-bold">
+          <span>Total</span>
+          {payableTotal}
+        </li>
       </ul>
       <p className="mt-3 text-[12px] text-ink-3">
         TBD amounts are estimates (≈) from past auctions and are never counted as actual. Tap an installment to enter its auction result.

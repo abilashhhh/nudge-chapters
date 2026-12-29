@@ -121,6 +121,16 @@ export function FutureScreen() {
             {
               key: "m",
               header: "Month",
+              total: (l) => (
+                <Cell2
+                  main="Total"
+                  sub={
+                    <span className="block sm:hidden">
+                      In <Money value={l.reduce((s, r) => s + r.in, 0)} projected /> · out <Money value={l.reduce((s, r) => s + r.out, 0)} projected />
+                    </span>
+                  }
+                />
+              ),
               cell: (r) => (
                 <Cell2
                   main={monthLabel(r.month)}
@@ -128,8 +138,8 @@ export function FutureScreen() {
                 />
               ),
             },
-            { key: "in", header: "Money in", align: "right", wide: true, tableOnly: true, cell: (r) => <Money value={r.in} projected /> },
-            { key: "out", header: "Money out", align: "right", wide: true, tableOnly: true, cell: (r) => <Money value={r.out} projected /> },
+            { key: "in", header: "Money in", align: "right", wide: true, tableOnly: true, total: (l) => <Money value={l.reduce((s, r) => s + r.in, 0)} projected />, cell: (r) => <Money value={r.in} projected /> },
+            { key: "out", header: "Money out", align: "right", wide: true, tableOnly: true, total: (l) => <Money value={l.reduce((s, r) => s + r.out, 0)} projected />, cell: (r) => <Money value={r.out} projected /> },
             { key: "l", main: true, header: "Left in bank", align: "right", cell: (r) => <Money value={r.left} projected className={cn("font-semibold", r.left < 0 && "text-danger")} /> },
           ]}
           details={(r) => (
@@ -209,8 +219,8 @@ function Goals({ embedded }: { embedded?: boolean }) {
               ),
             },
             { key: "s", header: "Status", cell: (g) => <span className={cn("text-[12.5px] font-medium", (GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).cls)}>{(GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).word}</span> },
-            { key: "t", header: "Target", align: "right", wide: true, tableOnly: true, cell: (g) => m(g.goal.target_amount) },
-            { key: "v", header: "Saved", align: "right", main: true, cell: (g) => <span className="font-semibold">{m(g.value)}</span> },
+            { key: "t", header: "Target", align: "right", wide: true, tableOnly: true, total: (l) => m(l.reduce((s, g) => s + g.goal.target_amount, 0)), cell: (g) => m(g.goal.target_amount) },
+            { key: "v", header: "Saved", align: "right", main: true, total: (l) => m(l.reduce((s, g) => s + g.value, 0)), cell: (g) => <span className="font-semibold">{m(g.value)}</span> },
           ]}
           details={(g) => (
             <Details
