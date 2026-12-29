@@ -54,7 +54,7 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
               </span>
               <span className={cn("flex min-w-0 items-baseline gap-x-2", oneLine ? "shrink-0 sm:shrink" : "h-6 flex-wrap overflow-hidden")}>
                 <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{i.value}</span>
-                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{i.note}</span>}
+                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{typeof i.note === "string" ? <MaskedText>{i.note}</MaskedText> : i.note}</span>}
               </span>
             </>
           );
