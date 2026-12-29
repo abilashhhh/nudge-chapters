@@ -17,7 +17,8 @@ import { Button } from "../ui/button";
 import { AmountInput } from "../ui/form";
 import { EmptyState } from "../ui/misc";
 import { MonthPicker } from "../ui/month-picker";
-import { Cell2, DataTable, Details } from "./data-table";
+import { Cell2, Details, Views } from "./data-table";
+import { useView, ViewSwitch } from "./view-choice";
 import { V2PageHeader } from "./ui";
 
 function nextDate(r: RecurringRule, today: string): string | null {
@@ -60,6 +61,8 @@ export function BudgetsScreen() {
   const repeating = ds.recurring_rules.filter((r) => (r.kind === "expense" && r.is_fixed && r.frequency !== "once") || r.kind === "transfer");
   const where = (r: RecurringRule) => (r.card_id ? ds.credit_cards.find((c) => c.id === r.card_id)?.name : ds.accounts.find((a) => a.id === r.account_id)?.name) ?? "Choose when paying";
   const m = (n: number) => formatMoney(n, ctx);
+  // One choice for the whole page.
+  const choice = useView("Budgets");
   const ruleOf = (b: FinEvent) => ds.recurring_rules.find((r) => r.id === b.sourceId);
 
   return (
@@ -74,13 +77,17 @@ export function BudgetsScreen() {
           </Button>
         }
       />
-      <MonthPicker today={today} compact className="mb-4" />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <MonthPicker today={today} compact />
+        <ViewSwitch choice={choice} />
+      </div>
 
       <h2 className="mb-2 hidden text-[16px] font-semibold sm:block">Budgets</h2>
       {budgets.length === 0 ? (
         <EmptyState icon={PiggyBank} title="No budgets for this month" body="Set a monthly limit for groceries, eating out, fuel or shopping — e.g. Groceries ₹8,000 a month." />
       ) : (
-        <DataTable
+        <Views
+          choice={choice}
           label="Budgets"
           rows={budgets}
           rowKey={(b) => b.key}
@@ -109,7 +116,8 @@ export function BudgetsScreen() {
       {repeating.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">No repeating bills yet.</p>
       ) : (
-        <DataTable
+        <Views
+          choice={choice}
           label="Bills that repeat"
           rows={repeating}
           rowKey={(r) => r.id}
@@ -146,13 +154,14 @@ export function BudgetsScreen() {
       {planned.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">Nothing planned.</p>
       ) : (
-        <DataTable
+        <Views
+          choice={choice}
           label="Planned one-off spends"
           rows={planned}
           rowKey={(r) => r.id}
           columns={[
+            { key: "w", header: "What", cell: (r) => <Cell2 main={r.name} /> },
             { key: "d", header: "Date", cell: (r) => formatDate(r.start_date, "short") },
-            { key: "w", header: "What", cell: (r) => r.name },
             { key: "a", header: "Amount", align: "right", cell: (r) => <Money value={r.amount} decimals projected={r.start_date > today} className="font-semibold" /> },
           ]}
           details={(r) => (
