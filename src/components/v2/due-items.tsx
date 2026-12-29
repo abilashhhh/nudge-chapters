@@ -1,49 +1,21 @@
 "use client";
 
-/** To Pay's one list of payments for a month, shown as a list, as cards or both, and the switch that picks. */
+/** To Pay's one list of payments for a month, shown as a list, as cards or both. */
 import { ChevronRight } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { formatDate } from "@/lib/dates";
 import { isPending, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
-import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { billColors, holdingColors } from "@/lib/v2/card-skins";
 import { duePayments, sectionOf, type DueSection } from "@/lib/v2/due-month";
 import { Money } from "../money";
-import { Segmented } from "../ui/misc";
 import { ColourTile } from "./detail-pages";
 import { EventIcon } from "./entity-icon";
 import { CardStrip } from "./holding-list";
 import { AMOUNT_CLS, STATUS_WORD, StatusText } from "./ui";
 import { rowStatus } from "./upcoming";
-
-export type DueView = "list" | "cards" | "both" | "table";
-const VIEWS: { id: DueView; label: string }[] = [
-  { id: "list", label: "List" },
-  { id: "cards", label: "Cards" },
-  { id: "both", label: "Both" },
-  { id: "table", label: "Table" },
-];
-
-/** How one section of To Pay is shown. Saved per section with your settings. */
-export function useDueView(section: DueSection): [DueView, (v: DueView) => void] {
-  const key = `to-pay:${section}`;
-  const saved = useStore((s) => s.ds?.profile.preferences?.listViews?.[key]);
-  const set = (v: DueView) => {
-    const prefs = useStore.getState().ds?.profile.preferences;
-    void useStore.getState().updatePrefs({ listViews: { ...(prefs?.listViews ?? {}), [key]: v } }).catch(() => undefined);
-  };
-  return [VIEWS.find((v) => v.id === saved)?.id ?? (section === "cards" ? "cards" : "list"), set];
-}
-
-export function DueViewSwitch({ value, onChange }: { value: DueView; onChange: (v: DueView) => void }) {
-  return (
-    <div role="group" aria-label="Show as" className="ml-auto shrink-0">
-      <Segmented size="sm" value={value} onChange={onChange} options={VIEWS} />
-    </div>
-  );
-}
+import type { View } from "./view-choice";
 
 const SECTIONS: { id: Exclude<DueSection, "all">; title: string }[] = [
   { id: "cards", title: "Credit cards" },
@@ -133,12 +105,12 @@ function DueTile({ e, index }: { e: FinEvent; index: number }) {
 }
 
 /** Every payment of the month in one section (or all of them, by section), each shown once per view. */
-export function DueItems({ month, section, view, monthName, onSection }: { month: Parameters<typeof duePayments>[0]; section: DueSection; view: DueView; monthName: string; onSection?: (s: DueSection) => void }) {
+export function DueItems({ month, section, view, monthName, onSection }: { month: Parameters<typeof duePayments>[0]; section: DueSection; view: View; monthName: string; onSection?: (s: DueSection) => void }) {
   const items = duePayments(month, section);
-  if (!items.length) return <p className="rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13.5px] text-ink-2">Nothing to pay in {monthName}.</p>;
+  if (!items.length) return <p className="mb-3 rounded-xl border border-dashed border-line-strong px-4 py-3 text-[13.5px] text-ink-2">Nothing to pay in {monthName}.</p>;
   const box = "overflow-hidden rounded-xl border border-line bg-surface";
   return (
-    <div className="flex flex-col gap-3">
+    <div className="mb-3 flex flex-col gap-3">
       {view !== "list" && (
         <CardStrip label="Payments, as cards">
           {items.map((e, i) => (
