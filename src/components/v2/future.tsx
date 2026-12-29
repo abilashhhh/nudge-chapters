@@ -111,10 +111,8 @@ export function FutureScreen() {
       </section>
 
       <section aria-labelledby="next12" className="mb-8">
-        <h2 id="next12" className="mb-2 text-[16px] font-semibold">
-          Next 12 months
-        </h2>
         <DataTable
+          title={<span id="next12">Next 12 months</span>}
           label="Next 12 months"
           rows={rows.map((r, i) => ({ ...r, i }))}
           rowKey={(r) => r.month}
@@ -130,7 +128,9 @@ export function FutureScreen() {
                 />
               ),
             },
-            { key: "l", header: "Left in bank", align: "right", cell: (r) => <Money value={r.left} projected className={cn("font-semibold", r.left < 0 && "text-danger")} /> },
+            { key: "in", header: "Money in", align: "right", wide: true, tableOnly: true, cell: (r) => <Money value={r.in} projected /> },
+            { key: "out", header: "Money out", align: "right", wide: true, tableOnly: true, cell: (r) => <Money value={r.out} projected /> },
+            { key: "l", main: true, header: "Left in bank", align: "right", cell: (r) => <Money value={r.left} projected className={cn("font-semibold", r.left < 0 && "text-danger")} /> },
           ]}
           details={(r) => (
             <Details
@@ -209,6 +209,8 @@ function Goals({ embedded }: { embedded?: boolean }) {
               ),
             },
             { key: "s", header: "Status", cell: (g) => <span className={cn("text-[12.5px] font-medium", (GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).cls)}>{(GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).word}</span> },
+            { key: "t", header: "Target", align: "right", wide: true, tableOnly: true, cell: (g) => m(g.goal.target_amount) },
+            { key: "v", header: "Saved", align: "right", main: true, cell: (g) => <span className="font-semibold">{m(g.value)}</span> },
           ]}
           details={(g) => (
             <Details

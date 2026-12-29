@@ -21,7 +21,7 @@ import { EmptyState, Tabs } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { MonthGrid, useGridMonths, useGridRange } from "./month-grid";
 import { CardStrip, SummaryStrip, TabTop } from "./holding-list";
-import { LIST_CARDS_BOTH, useView, ViewSwitch } from "./view-choice";
+import { LIST_CARDS, useView, ViewSwitch } from "./view-choice";
 import { StatusText, useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { AllMoney } from "./all-money";
@@ -74,7 +74,7 @@ export function MyMoneyScreen() {
 function Accounts() {
   const { ds, positions, ctx } = useFinance();
   const [showClosed, setShowClosed] = useState(false);
-  const choice = useView("accounts");
+  const choice = useView("Bank accounts");
   const [history, setHistory] = useState<Account | null>(null);
   const ui = useUI.getState();
   const router = useRouter();
@@ -119,8 +119,9 @@ function Accounts() {
           ))}
         </CardStrip>
       )}
-      {choice.list && <DataTable
-        look="list"
+      {([...(choice.list ? ["list"] : []), ...(choice.table ? ["table"] : [])] as Look[]).map((look) => <DataTable
+        key={look}
+        look={look}
         label="Bank accounts"
         rows={list}
         rowKey={(a) => a.id}
@@ -146,6 +147,9 @@ function Accounts() {
               );
             },
           },
+          { key: "type", header: "Type", wide: true, tableOnly: true, cell: (a) => TYPE_LABEL[a.type] },
+          { key: "min", header: "Keep at least", align: "right", wide: true, tableOnly: true, cell: (a) => (a.min_balance > 0 ? formatMoney(a.min_balance, ctx) : "–") },
+          { key: "seen", header: "Last checked", align: "right", wide: true, tableOnly: true, cell: (a) => (a.last_verified_at ? relativeDays(positions.asOf, a.last_verified_at) : "Not yet") },
           {
             key: "bal",
             header: "Balance",
@@ -183,7 +187,7 @@ function Accounts() {
             />
           );
         }}
-      />}
+      />)}
       </div>
       {history && <HistorySheet a={history} onClose={() => setHistory(null)} />}
     </div>
@@ -219,8 +223,7 @@ function Owed() {
   const separate = useMemo(() => reimbursements(ds, positions, today, nearEvents, true).filter((g) => g.outstanding > 0.5 || g.loans.length), [ds, positions, today, nearEvents]);
   const data = useMemo(() => owedGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const [repay, setRepay] = useState<ReimbursementGroup | null>(null);
-  // Until a view is picked here, keep the look chosen earlier with the old list / tiles switch.
-  const choice = useView("owed", LIST_CARDS_BOTH, ds.profile.preferences?.listViews?.["People who owe me"] === "tiles" ? "cards" : "list");
+  const choice = useView("People who owe me", { options: LIST_CARDS });
   const sum = (f: (g: ReimbursementGroup) => number) => groups.reduce((s, g) => s + f(g), 0);
   const late = sum((g) => g.overdue);
   const ui = useUI.getState();
@@ -250,7 +253,7 @@ function Owed() {
             { label: "Got back", value: <Money value={sum((g) => g.received)} /> },
           ]}
         >
-          <ViewSwitch choice={choice} />
+          <ViewSwitch choice={choice} noTable />
           <Button variant="primary" size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("lending", undefined, { direction: "lent" })}>
             I lent money
           </Button>
