@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { useFinance } from "@/lib/finance";
 import { currencySymbol, formatCompact, formatMoney } from "@/lib/money";
@@ -72,6 +73,12 @@ export function MaskedText({ children }: { children: string }) {
     </>
   );
 }
+
+/** Wraps plain text in MaskedText, and leaves anything else as it is. For places that take either. */
+export const blurText = (v: ReactNode) => (typeof v === "string" ? <MaskedText>{v}</MaskedText> : v);
+
+/** An amount axis on a chart while "Hide amounts" is on: dots, as a blur isn't reliable inside a chart. */
+export const hiddenTick = () => "•••";
 
 export function useMoneyFormat() {
   const { ctx } = useFinance();

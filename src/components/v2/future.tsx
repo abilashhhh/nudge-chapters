@@ -10,7 +10,7 @@ import { project } from "@/lib/engine/projection";
 import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field, Input } from "../ui/form";
 import { EmptyState, Progress } from "../ui/misc";
@@ -220,7 +220,7 @@ function Goals({ embedded }: { embedded?: boolean }) {
             },
             { key: "s", header: "Status", cell: (g) => <span className={cn("text-[12.5px] font-medium", (GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).cls)}>{(GOAL_STATUS[g.status] ?? GOAL_STATUS.no_date).word}</span> },
             { key: "t", header: "Target", align: "right", wide: true, tableOnly: true, total: (l) => m(l.reduce((s, g) => s + g.goal.target_amount, 0)), cell: (g) => m(g.goal.target_amount) },
-            { key: "v", header: "Saved", align: "right", main: true, total: (l) => m(l.reduce((s, g) => s + g.value, 0)), cell: (g) => <span className="font-semibold">{m(g.value)}</span> },
+            { key: "v", header: "Saved", align: "right", main: true, total: (l) => m(l.reduce((s, g) => s + g.value, 0)), cell: (g) => <span className="font-semibold"><MaskedText>{m(g.value)}</MaskedText></span> },
           ]}
           details={(g) => (
             <Details

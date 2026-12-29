@@ -8,7 +8,7 @@ import { cn } from "@/lib/cn";
 import type { InvestmentPosition } from "@/lib/engine/ledger";
 import { formatPct } from "@/lib/money";
 import { averageCost } from "@/lib/v2/average-cost";
-import { MaskedText, Money } from "../money";
+import { blurText, MaskedText, Money } from "../money";
 import { HoldingTile, useHoldingSeries } from "./detail-pages";
 import { EntityIcon } from "./entity-icon";
 import { HoldingTable } from "./holding-table";
@@ -53,8 +53,8 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
                 {i.info && <Info className="ml-1 inline h-3 w-3 align-[-1.5px]" aria-label="How it's worked out" />}
               </span>
               <span className={cn("flex min-w-0 items-baseline gap-x-2", oneLine ? "shrink-0 sm:shrink" : "h-6 flex-wrap overflow-hidden")}>
-                <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{i.value}</span>
-                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{i.note}</span>}
+                <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{blurText(i.value)}</span>
+                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{blurText(i.note)}</span>}
               </span>
             </>
           );

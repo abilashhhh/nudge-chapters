@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { newId } from "@/lib/data/repo";
 import type { SinkingFund } from "@/lib/types";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field, Input, Select } from "../ui/form";
 import { ConfirmSheet, Sheet } from "../ui/sheet";
@@ -143,12 +143,12 @@ export function SinkingScreen() {
                     <button type="button" onClick={() => setEdit(f)} className="min-w-0 text-left">
                       <p className="truncate text-[15px] font-semibold">{f.name}</p>
                       <p className="text-[12.5px] text-ink-3">
-                        {m(f.amount)} due {formatDate(f.due, "short")} · {EVERY.find((e) => e.v === f.everyMonths)?.label ?? `Every ${f.everyMonths} months`}
+                        <MaskedText>{m(f.amount)}</MaskedText> due {formatDate(f.due, "short")} · {EVERY.find((e) => e.v === f.everyMonths)?.label ?? `Every ${f.everyMonths} months`}
                       </p>
                     </button>
                     <div className="shrink-0 text-right">
                       <Money value={f.saved} className="text-[15px] font-semibold" />
-                      <p className="text-[12px] text-ink-3">of {m(f.amount)}</p>
+                      <p className="text-[12px] text-ink-3">of <MaskedText>{m(f.amount)}</MaskedText></p>
                     </div>
                   </div>
                   <div className="mt-2 h-2 overflow-hidden rounded-full bg-surface-3">
@@ -161,13 +161,13 @@ export function SinkingScreen() {
                       </span>
                     ) : (
                       <Button size="sm" variant="primary" onClick={() => void putAside(f, need)}>
-                        Put aside {m(need)}
+                        Put aside <MaskedText>{m(need)}</MaskedText>
                       </Button>
                     )}
                     <Button size="sm" onClick={() => void paid(f)}>
                       Paid it
                     </Button>
-                    {!ready && <span className="text-[12px] text-ink-3">{m(need)} a month gets you there</span>}
+                    {!ready && <span className="text-[12px] text-ink-3"><MaskedText>{m(need)}</MaskedText> a month gets you there</span>}
                   </div>
                 </li>
               );
@@ -185,7 +185,7 @@ export function SinkingScreen() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[14px]">{i.name}</span>
                       <span className="block text-[12px] text-ink-3">
-                        {m(i.amount)} · next {formatDate(i.due, "short")}
+                        <MaskedText>{m(i.amount)}</MaskedText> · next {formatDate(i.due, "short")}
                       </span>
                     </span>
                     <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />} onClick={() => void save([...funds, { ...i, id: newId(), saved: 0 }]).then(() => toast.success(`${i.name} added`))}>

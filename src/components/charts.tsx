@@ -8,6 +8,7 @@ import { formatDate, formatMonth } from "@/lib/dates";
 import type { MonthRow } from "@/lib/engine/reports";
 import { useFinance } from "@/lib/finance";
 import { formatCompact, formatMoney } from "@/lib/money";
+import { hiddenTick, MaskedText, useHidden } from "./money";
 
 const axisTick = { fill: "var(--ink-3)", fontSize: 12 };
 
@@ -26,7 +27,7 @@ function TooltipBox({ title, rows, note }: { title: string; rows: { label: strin
             )}
             {r.label}
           </span>
-          <span className="num font-medium text-ink">{r.value}</span>
+          <span className="num font-medium text-ink"><MaskedText>{r.value}</MaskedText></span>
         </div>
       ))}
       {note && <p className="mt-1.5 text-[11.5px] text-future-ink">{note}</p>}
@@ -59,6 +60,7 @@ export function LegendKey({ items }: { items: { label: string; color: string; pa
 
 /** Monthly income vs expenses: past months solid, projected months hatched. */
 export function CashFlowChart({ rows, height = 240 }: { rows: MonthRow[]; height?: number }) {
+  const hidden = useHidden();
   const { ctx } = useFinance();
   const uid = useId().replace(/:/g, "");
   const data = rows.map((r) => ({ ...r, label: formatMonth(r.month, r.month.endsWith("-01")) }));
@@ -86,7 +88,7 @@ export function CashFlowChart({ rows, height = 240 }: { rows: MonthRow[]; height
             </defs>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis dataKey="label" tick={axisTick} axisLine={false} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={52} tickFormatter={(v) => formatCompact(v, ctx)} />
+            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={52} tickFormatter={hidden ? hiddenTick : (v) => formatCompact(v, ctx)} />
             <Tooltip
               cursor={{ fill: "var(--surface-3)", fillOpacity: 0.6 }}
               content={({ active, payload }) => {
@@ -145,6 +147,7 @@ export interface SeriesPoint {
 
 /** Net worth (or any single measure): actual history solid, projection dashed violet. */
 export function TrendChart({ points, height = 240, label = "Net worth", today }: { points: SeriesPoint[]; height?: number; label?: string; today?: string }) {
+  const hidden = useHidden();
   const { ctx } = useFinance();
   const uid = useId().replace(/:/g, "");
   const hasProjection = points.some((p) => p.projected != null);
@@ -162,7 +165,7 @@ export function TrendChart({ points, height = 240, label = "Net worth", today }:
             </defs>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis dataKey="date" ticks={monthTicks(points.map((p) => p.date))} tick={axisTick} axisLine={false} tickLine={false} minTickGap={28} tickFormatter={(d: string) => formatMonth(d.slice(0, 7))} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={56} tickFormatter={(v) => formatCompact(v, ctx)} domain={["auto", "auto"]} />
+            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={56} tickFormatter={hidden ? hiddenTick : (v) => formatCompact(v, ctx)} domain={["auto", "auto"]} />
             {today && <ReferenceLine x={today} stroke="var(--line-strong)" strokeDasharray="0" label={{ value: "Today", position: "insideTopLeft", fill: "var(--ink-3)", fontSize: 11 }} />}
             <Tooltip
               cursor={{ stroke: "var(--line-strong)", strokeWidth: 1 }}
@@ -204,6 +207,7 @@ const SC_COLOR = { conservative: "var(--sc-cons)", base: "var(--sc-base)", optim
 
 /** Three scenarios on one axis (same measure), with a legend and end labels via tooltip. */
 export function ScenarioChart({ series, height = 260, metricLabel }: { series: ScenarioSeries[]; height?: number; metricLabel: string }) {
+  const hidden = useHidden();
   const { ctx } = useFinance();
   const dates = series[0]?.points.map((p) => p.date) ?? [];
   const data = dates.map((d, i) => {
@@ -219,7 +223,7 @@ export function ScenarioChart({ series, height = 260, metricLabel }: { series: S
           <LineChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
             <XAxis dataKey="date" ticks={monthTicks(dates)} tick={axisTick} axisLine={false} tickLine={false} minTickGap={28} tickFormatter={(d: string) => formatMonth(d.slice(0, 7))} />
-            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={56} tickFormatter={(v) => formatCompact(v, ctx)} domain={["auto", "auto"]} />
+            <YAxis tick={axisTick} axisLine={false} tickLine={false} width={56} tickFormatter={hidden ? hiddenTick : (v) => formatCompact(v, ctx)} domain={["auto", "auto"]} />
             <ReferenceLine y={0} stroke="var(--line-strong)" />
             <Tooltip
               cursor={{ stroke: "var(--line-strong)", strokeWidth: 1 }}
@@ -285,7 +289,7 @@ export function AllocationBar({ items }: { items: { key: string; amount: number;
               {ALLOC_LABEL[it.key] ?? it.key}
             </span>
             <span className="num text-ink">
-              {formatCompact(it.amount, ctx)} <span className="text-ink-3">· {Math.round(it.share * 100)}%</span>
+              <MaskedText>{formatCompact(it.amount, ctx)}</MaskedText> <span className="text-ink-3">· {Math.round(it.share * 100)}%</span>
             </span>
           </li>
         ))}
@@ -304,7 +308,7 @@ export function RankedBars({ items, max, valueLabel }: { items: { name: string; 
         <li key={it.name}>
           <div className="flex items-baseline justify-between gap-3 text-[13.5px]">
             <span className="truncate text-ink">{it.name}</span>
-            <span className="num shrink-0 text-ink-2">{valueLabel ? valueLabel(it.amount) : formatMoney(it.amount, ctx)}</span>
+            <span className="num shrink-0 text-ink-2"><MaskedText>{valueLabel ? valueLabel(it.amount) : formatMoney(it.amount, ctx)}</MaskedText></span>
           </div>
           <div className="mt-1 h-2 w-full rounded-full bg-surface-3">
             <div className="h-2 rounded-full bg-[var(--chart-out)]" style={{ width: `${Math.max(2, (it.amount / top) * 100)}%` }} />

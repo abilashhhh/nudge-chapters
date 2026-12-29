@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import type { EventStatus } from "@/lib/engine/events";
 import { useAppVersion } from "@/lib/app-version";
+import { blurText } from "../money";
 
 export function Panel({
   title,
@@ -199,7 +200,7 @@ export function KV({ k, v, className }: { k: ReactNode; v: ReactNode; className?
   return (
     <div className={cn("flex items-baseline justify-between gap-3 py-1.5 text-[14px]", className)}>
       <span className="min-w-0 text-ink-2">{k}</span>
-      <span className="num min-w-0 text-right font-medium text-ink">{v}</span>
+      <span className="num min-w-0 text-right font-medium text-ink">{blurText(v)}</span>
     </div>
   );
 }

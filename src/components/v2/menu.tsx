@@ -7,6 +7,7 @@ import { useFinance } from "@/lib/finance";
 import { formatMonthLong } from "@/lib/dates";
 import { annualPremium } from "@/lib/insurance";
 import { formatMoney } from "@/lib/money";
+import { blurText } from "../money";
 import { V2PageHeader } from "./ui";
 import { useNextMonth } from "./due-months";
 import { monthlyNeed } from "./sinking";
@@ -71,7 +72,7 @@ export function MenuScreen() {
                     <t.icon className="h-5 w-5 text-brand" aria-hidden />
                     <span>
                       <span className="block text-[15px] font-semibold leading-tight">{t.label}</span>
-                      <span className="mt-0.5 block text-[12.5px] text-ink-3">{t.hint}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-ink-3">{blurText(t.hint)}</span>
                     </span>
                   </>
                 );

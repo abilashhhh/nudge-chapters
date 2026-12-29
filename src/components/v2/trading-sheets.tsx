@@ -9,6 +9,7 @@ import { formatMoney, formatPct } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { IPO_STATUS_LABEL, SEGMENT_LABEL, importTrades, ipoApplied, sameTrade, tradePnl, type TradeImport } from "@/lib/trading";
 import type { IpoApplication, IpoStatus, Trade, TradeSegment } from "@/lib/types";
+import { MaskedText } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field, Input, NumberInput, Select, Textarea } from "../ui/form";
 import { Segmented } from "../ui/misc";
@@ -171,7 +172,7 @@ export function TradeSheet({ open, trade, preset, onClose }: { open: boolean; tr
           {pnl != null && (
             <div className={cn("flex items-center justify-between rounded-2xl px-4 py-3", pnl >= 0 ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger")}>
               <span className="text-[13.5px] font-medium">{pnl >= 0 ? "Profit" : "Loss"} after charges</span>
-              <span className="num text-[18px] font-semibold">{formatMoney(pnl, ctx, { sign: true, decimals: true })}</span>
+              <span className="num text-[18px] font-semibold"><MaskedText>{formatMoney(pnl, ctx, { sign: true, decimals: true })}</MaskedText></span>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -305,7 +306,7 @@ export function IpoSheet({ open, ipo, preset, onClose }: { open: boolean; ipo?: 
               <NumberInput min={1} step={1} value={f.lots ?? 1} onChange={(e) => set("lots", n(e.target.value) ?? 1)} />
             </Field>
           </div>
-          {applied != null && <p className="text-[12.5px] text-ink-3">Blocked in your bank for the bid: <span className="num font-semibold text-ink">{formatMoney(applied, ctx)}</span></p>}
+          {applied != null && <p className="text-[12.5px] text-ink-3">Blocked in your bank for the bid: <span className="num font-semibold text-ink"><MaskedText>{formatMoney(applied, ctx)}</MaskedText></span></p>}
           <Field label="Where it stands">
             <Chips label="Status" value={st} onChange={(v) => setF((x) => ({ ...x, status: v, allotted_shares: (v === "allotted" || v === "listed" || v === "sold") && !x.allotted_shares ? (x.lot_size ?? 0) : x.allotted_shares }))} options={STATUSES.map((id) => ({ id, label: IPO_STATUS_LABEL[id] }))} />
           </Field>
@@ -337,7 +338,7 @@ export function IpoSheet({ open, ipo, preset, onClose }: { open: boolean; ipo?: 
           {listGain != null && f.price ? (
             <div className={cn("flex items-center justify-between rounded-2xl px-4 py-3", listGain >= 0 ? "bg-ok-soft text-ok" : "bg-danger-soft text-danger")}>
               <span className="text-[13.5px] font-medium">Listing {listGain >= 0 ? "gain" : "loss"} ({formatPct(((f.listing_price! - f.price) / f.price) * 100)})</span>
-              <span className="num text-[18px] font-semibold">{formatMoney(listGain, ctx, { sign: true })}</span>
+              <span className="num text-[18px] font-semibold"><MaskedText>{formatMoney(listGain, ctx, { sign: true })}</MaskedText></span>
             </div>
           ) : null}
           <div className="grid grid-cols-2 gap-3">
@@ -461,7 +462,7 @@ export function ImportTradesSheet({ open, onClose }: { open: boolean; onClose: (
             {preview.fresh.length > 0 && (
               <p className="mt-1 text-ink-2">
                 {preview.fresh.filter((t) => t.segment === "intraday").length} intraday · {preview.fresh.filter((t) => t.exit_price == null).length} still open · net{" "}
-                <span className={cn("num font-semibold", net >= 0 ? "text-ok" : "text-danger")}>{formatMoney(net, ctx, { sign: true })}</span> before charges
+                <span className={cn("num font-semibold", net >= 0 ? "text-ok" : "text-danger")}><MaskedText>{formatMoney(net, ctx, { sign: true })}</MaskedText></span> before charges
               </p>
             )}
           </div>

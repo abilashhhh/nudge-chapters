@@ -17,7 +17,7 @@ import { looksLikeMoney, splitMessages } from "@/lib/sms/paste";
 import { useStore } from "@/lib/store";
 import type { Transaction } from "@/lib/types";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { Button } from "../ui/button";
 import { DateInput, Field, Input, Select, Switch, Textarea } from "../ui/form";
 import { Sheet } from "../ui/sheet";
@@ -297,7 +297,7 @@ function SmsInboxSheet() {
                 <p className="mt-2 line-clamp-2 rounded-lg bg-surface-2 px-2.5 py-1.5 text-[12px] text-ink-2">{row.body}</p>
                 {p.balance && (
                   <p className="mt-1 text-[12px] text-ink-3">
-                    Bank says balance {formatMoney(p.balance.bank, ctx, { decimals: true })}
+                    Bank says balance <MaskedText>{formatMoney(p.balance.bank, ctx, { decimals: true })}</MaskedText>
                     {matchBalance ? " — the account will be matched to it." : "."}
                   </p>
                 )}
@@ -849,7 +849,7 @@ function PasteSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
                       <span className={cn("rounded-full px-2 py-0.5 text-[11.5px] font-semibold", m.p.direction === "credit" ? "bg-ok/15 text-ok" : "bg-surface-3 text-ink-2")}>
                         {m.p.direction === "credit" ? "Money in" : m.p.direction === "debit" ? "Money out" : "Payment"}
                       </span>
-                      {m.p.amount != null && <span className="num font-semibold text-ink">{formatMoney(m.p.amount, ctx, { decimals: true })}</span>}
+                      {m.p.amount != null && <span className="num font-semibold text-ink"><MaskedText>{formatMoney(m.p.amount, ctx, { decimals: true })}</MaskedText></span>}
                       {m.p.last4 && <span className="text-ink-3">· {m.p.instrument === "card" ? "card" : "a/c"} ••{m.p.last4}</span>}
                       {m.p.date && <span className="text-ink-3">· {formatDate(m.p.date, "short")}</span>}
                     </>

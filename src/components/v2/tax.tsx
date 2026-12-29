@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { computeTax, financialYear, type TaxInput } from "@/lib/tax";
 import type { Preferences } from "@/lib/types";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { AmountInput, Field } from "../ui/form";
 import { V2PageHeader } from "./ui";
 
@@ -118,37 +118,37 @@ export function TaxScreen() {
             <div key={r.regime} className={cn("rounded-2xl border p-4 sm:p-5", r === best ? "border-ok bg-ok/5" : "border-line bg-surface")}>
               <div className="flex items-center justify-between">
                 <p className="text-[14px] font-semibold">{r.regime === "new" ? "New regime" : "Old regime"}</p>
-                {r === best && saving >= 1 && <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[12px] font-medium text-ok">Lower by {m(saving)}</span>}
+                {r === best && saving >= 1 && <span className="rounded-full bg-ok/15 px-2 py-0.5 text-[12px] font-medium text-ok">Lower by <MaskedText>{m(saving)}</MaskedText></span>}
               </div>
               <Money value={r.total} className="display mt-1 block text-[30px] font-semibold leading-tight" />
               <p className="text-[12.5px] text-ink-3">
-                {m(r.monthly)} a month · {(r.effective * 100).toFixed(1)}% of income
+                <MaskedText>{m(r.monthly)}</MaskedText> a month · {(r.effective * 100).toFixed(1)}% of income
               </p>
               <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
                 <dt className="text-ink-3">Income</dt>
-                <dd className="num text-right">{m(r.gross)}</dd>
+                <dd className="num text-right"><MaskedText>{m(r.gross)}</MaskedText></dd>
                 <dt className="text-ink-3">Standard deduction</dt>
-                <dd className="num text-right">−{m(r.standardDeduction)}</dd>
+                <dd className="num text-right">−<MaskedText>{m(r.standardDeduction)}</MaskedText></dd>
                 <dt className="text-ink-3">Deductions</dt>
-                <dd className="num text-right">−{m(r.deductions)}</dd>
+                <dd className="num text-right">−<MaskedText>{m(r.deductions)}</MaskedText></dd>
                 <dt className="font-medium">Taxable</dt>
-                <dd className="num text-right font-medium">{m(r.taxable)}</dd>
+                <dd className="num text-right font-medium"><MaskedText>{m(r.taxable)}</MaskedText></dd>
                 <dt className="text-ink-3">Tax on slabs</dt>
-                <dd className="num text-right">{m(r.slabTax)}</dd>
+                <dd className="num text-right"><MaskedText>{m(r.slabTax)}</MaskedText></dd>
                 {r.rebate > 0 && (
                   <>
                     <dt className="text-ink-3">Rebate (87A)</dt>
-                    <dd className="num text-right text-ok">−{m(r.rebate)}</dd>
+                    <dd className="num text-right text-ok">−<MaskedText>{m(r.rebate)}</MaskedText></dd>
                   </>
                 )}
                 {r.surcharge > 0 && (
                   <>
                     <dt className="text-ink-3">Surcharge</dt>
-                    <dd className="num text-right">{m(r.surcharge)}</dd>
+                    <dd className="num text-right"><MaskedText>{m(r.surcharge)}</MaskedText></dd>
                   </>
                 )}
                 <dt className="text-ink-3">Cess 4%</dt>
-                <dd className="num text-right">{m(r.cess)}</dd>
+                <dd className="num text-right"><MaskedText>{m(r.cess)}</MaskedText></dd>
               </dl>
             </div>
           ))}
@@ -169,14 +169,14 @@ export function TaxScreen() {
             <div className="flex items-baseline justify-between">
               <span className="font-medium">Section 80C used</span>
               <span className="num font-semibold">
-                {m(Math.min(input.deductions.c80, 1_50_000))} <span className="font-normal text-ink-3">of {m(1_50_000)}</span>
+                <MaskedText>{m(Math.min(input.deductions.c80, 1_50_000))}</MaskedText> <span className="font-normal text-ink-3">of <MaskedText>{m(1_50_000)}</MaskedText></span>
               </span>
             </div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-surface-3">
               <div className="h-full rounded-full bg-brand" style={{ width: `${Math.min(100, (input.deductions.c80 / 1_50_000) * 100)}%` }} />
             </div>
-            {auto.c80Parts.length > 0 && <p className="mt-1.5 text-[12px] text-ink-3">From your data: {auto.c80Parts.map(([k, v]) => `${k} ${m(v)}`).join(" · ")}</p>}
-            {c80Left > 0 && <p className="mt-1 text-[12px] text-ink-2">{m(c80Left)} of 80C room left this year (ELSS, PPF, life insurance or tuition fees).</p>}
+            {auto.c80Parts.length > 0 && <p className="mt-1.5 text-[12px] text-ink-3">From your data: <MaskedText>{auto.c80Parts.map(([k, v]) => `${k} ${m(v)}`).join(" · ")}</MaskedText></p>}
+            {c80Left > 0 && <p className="mt-1 text-[12px] text-ink-2"><MaskedText>{m(c80Left)}</MaskedText> of 80C room left this year (ELSS, PPF, life insurance or tuition fees).</p>}
           </div>
           <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
             {field("c80", "80C total", auto.c80, "EPF, PPF, ELSS, life insurance, home-loan principal, tuition. Up to ₹1.5 L.")}
