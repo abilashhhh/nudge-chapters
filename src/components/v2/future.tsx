@@ -15,7 +15,8 @@ import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field, Input } from "../ui/form";
 import { EmptyState, Progress } from "../ui/misc";
 import { monthLabel } from "./month-grid";
-import { ChipGroup, StatTile, V2PageHeader } from "./ui";
+import { SummaryStrip } from "./holding-list";
+import { ChipGroup, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
 
 type DatePick = "eom" | "fy" | "1y" | "3y" | "custom";
@@ -92,12 +93,14 @@ export function FutureScreen() {
         <p className="mb-3 text-[13.5px] text-ink-2">
           On <strong>{formatDate(date, "long")}</strong> you could have (estimate):
         </p>
-        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-          <StatTile label="Money in bank" value={res.end.cash} projected />
-          <StatTile label="Savings" value={res.end.investments + res.end.otherAssets} projected />
-          <StatTile label="Still to pay" value={res.end.liabilities} projected />
-          <StatTile label="Total worth" value={res.end.netWorth} projected />
-        </div>
+        <SummaryStrip
+          items={[
+            { label: "Money in bank", value: <Money value={res.end.cash} projected /> },
+            { label: "Savings", value: <Money value={res.end.investments + res.end.otherAssets} projected /> },
+            { label: "Still to pay", value: <Money value={res.end.liabilities} projected /> },
+            { label: "Total worth", value: <Money value={res.end.netWorth} projected /> },
+          ]}
+        />
         {res.negativeOn && (
           <p className="mt-3 flex items-start gap-2 rounded-xl bg-danger-soft px-3 py-2 text-[13.5px] text-danger">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />

@@ -119,10 +119,12 @@ export function Box({ title, sub, action, children, className }: { title?: strin
 
 export function Metric({ label, value, note, tone, big }: { label: string; value: string; note?: string; tone?: string; big?: boolean }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-line bg-surface p-3">
+    <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2">
       <p className="truncate text-[12px] text-ink-3">{label}</p>
-      <p className={cn("num mt-0.5 truncate font-semibold", big ? "text-[20px]" : "text-[16px]", tone)}>{value}</p>
-      {note && <p className={cn("num truncate text-[11.5px]", tone ?? "text-ink-3")}>{note}</p>}
+      <div className="flex flex-wrap items-baseline gap-x-2">
+      <p className={cn("num min-w-0 truncate font-semibold leading-snug", big ? "text-[20px]" : "text-[16px]", tone)}>{value}</p>
+      {note && <p className={cn("num min-w-0 truncate text-[11.5px]", tone ?? "text-ink-3")}>{note}</p>}
+      </div>
     </div>
   );
 }

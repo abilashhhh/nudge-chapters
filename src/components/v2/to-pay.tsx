@@ -6,7 +6,7 @@ import { CardVisual } from "./card-visual";
 import { EntityIcon } from "./entity-icon";
 import { UpcomingPayments } from "./upcoming";
 import { CardActions, cardDatesLabel } from "./card-actions";
-import { DueMonths, hasEstimate, useDueMonth } from "./due-months";
+import { DueMonths, useDueMonth } from "./due-months";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/cn";
@@ -17,13 +17,14 @@ import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
 import { billGrid, cardGrid, chitSipGrid, loanGrid, orderForMonth, type GridGroup } from "@/lib/v2/grids";
-import { cardForMonth, leftInMonth } from "@/lib/v2/due-month";
+import { cardForMonth, dueFigures, leftInMonth } from "@/lib/v2/due-month";
 import { Money } from "../money";
 import { Button } from "../ui/button";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
+import { SummaryStrip } from "./holding-list";
 import { LoanPlanSheet } from "./loan-sheet";
 import { GroupIcon, MonthGrid, openCell, useGridMonths } from "./month-grid";
-import { AMOUNT_CLS, StatTile, StatusText, useRangeEvents, V2PageHeader } from "./ui";
+import { AMOUNT_CLS, StatusText, useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
 
 const TABS = ["all", "cards", "bills", "chits", "loans"] as const;
@@ -32,21 +33,18 @@ type Tab = (typeof TABS)[number];
 export function ToPayScreen() {
   const [tab, setTab] = useTab(TABS, "cards");
   const { month: now, ds, positions } = useFinance();
-  // Everything below follows the month at the top: this month, or next once this one is all paid.
-  const { sel, month } = useDueMonth();
+  // The month and the figures are for the open section only (All: everything). It opens on this month, or next
+  // once this one is all paid.
+  const { sel, month } = useDueMonth(tab);
   const key = monthKey(sel);
   const mon = formatMonth(key, false);
+  const due = dueFigures(month, tab);
+  const late = dueFigures(now, tab);
   return (
     <>
       <V2PageHeader title="To Pay" tab={tab} />
-      <DueMonths sel={sel} className="mb-3" />
-      <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
-        <StatTile label="Still to pay" value={month.unpaidAmount} projected={hasEstimate(month)} note={`${month.unpaid.length} in ${mon}`} />
-        <StatTile label="Late" value={now.overdueAmount} tone="danger" note={now.overdue.length ? `${now.overdue.length} late` : "Nothing late"} />
-        <StatTile label={`Paid in ${mon}`} value={month.committedPaid} />
-      </div>
       <Tabs<Tab>
-        className="mb-4"
+        className="mb-3"
         value={tab}
         onChange={setTab}
         tabs={[
@@ -57,6 +55,17 @@ export function ToPayScreen() {
           { id: "loans", label: "Loans & borrowed", count: ds.loans.filter((l) => !l.card_id && l.status === "active").length + ds.lendings.filter((l) => l.direction === "borrowed" && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5).length },
         ]}
       />
+      <div className="mb-3 flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+        <DueMonths sel={sel} section={tab} className="self-start md:shrink-0 md:self-auto" />
+        <SummaryStrip
+          className="md:min-w-0 md:flex-1"
+          items={[
+            { label: "Still to pay", value: <Money value={due.left} projected={due.estimated} />, note: `${due.count} in ${mon}` },
+            { label: "Late", value: <Money value={late.late} />, tone: late.late > 0.5 ? "text-danger" : undefined, note: late.lateCount ? `${late.lateCount} late` : "Nothing late" },
+            { label: `Paid in ${mon}`, value: <Money value={due.paid} /> },
+          ]}
+        />
+      </div>
       {tab === "all" && <AllToPay m={key} goTab={setTab} />}
       {tab === "cards" && <Cards m={key} />}
       {tab === "bills" && <Bills m={key} />}

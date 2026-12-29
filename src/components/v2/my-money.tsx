@@ -20,7 +20,8 @@ import { Field, Select } from "../ui/form";
 import { EmptyState, Tabs } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { MonthGrid, useGridMonths } from "./month-grid";
-import { StatTile, StatusText, useRangeEvents, V2PageHeader } from "./ui";
+import { SummaryStrip } from "./holding-list";
+import { StatusText, useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
 import { AllMoney } from "./all-money";
 import { AccountVisual } from "./card-visual";
@@ -43,12 +44,15 @@ export function MyMoneyScreen() {
   return (
     <>
       <V2PageHeader title="My Money" tab={tab} />
-      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <StatTile label="Money in bank" value={positions.totals.cash} onClick={() => setTab("accounts")} />
-        <StatTile label="People owe me" value={positions.totals.receivables} onClick={() => setTab("owed")} />
-        <StatTile label="Savings value" value={sv.value} note={`${formatMoney(sv.putIn, ctx)} put in`} onClick={() => setTab("all")} />
-        <StatTile label={sv.profit >= 0 ? "Savings profit" : "Savings loss"} value={sv.profit} tone="pl" note={sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined} onClick={() => setTab("all")} />
-      </div>
+      <SummaryStrip
+        className="mb-3"
+        items={[
+          { label: "Money in bank", value: <Money value={positions.totals.cash} />, onClick: () => setTab("accounts") },
+          { label: "People owe me", value: <Money value={positions.totals.receivables} />, onClick: () => setTab("owed") },
+          { label: "Savings value", value: <Money value={sv.value} />, note: `${formatMoney(sv.putIn, ctx)} put in`, onClick: () => setTab("all") },
+          { label: sv.profit >= 0 ? "Savings profit" : "Savings loss", value: <Money value={sv.profit} tone="pl" />, note: sv.putIn > 0 ? formatPct((sv.profit / sv.putIn) * 100) : undefined, onClick: () => setTab("all") },
+        ]}
+      />
       <Tabs<Tab>
         className="mb-4"
         value={tab}

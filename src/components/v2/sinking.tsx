@@ -15,6 +15,7 @@ import { Button } from "../ui/button";
 import { AmountInput, DateInput, Field, Input, Select } from "../ui/form";
 import { ConfirmSheet, Sheet } from "../ui/sheet";
 import { EmptyState } from "../ui/misc";
+import { SummaryStrip } from "./holding-list";
 import { V2PageHeader } from "./ui";
 
 /** Whole months from today until the due date (at least 1, so the last month still asks for the rest). */
@@ -120,16 +121,12 @@ export function SinkingScreen() {
       <div className="flex flex-col gap-4">
         <p className="text-[13.5px] text-ink-2">Costs that come once or a few times a year — insurance, school fees, festivals. Put a little aside every month so the money&apos;s ready when they come.</p>
         {funds.length > 0 && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-2xl bg-inverse px-4 py-3 text-on-inverse">
-              <p className="text-[12.5px] opacity-75">Put aside this month</p>
-              <Money value={thisMonth} className="text-[22px] font-semibold text-inherit" />
-            </div>
-            <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-              <p className="text-[12.5px] text-ink-3">Saved so far</p>
-              <Money value={savedAll} className="text-[22px] font-semibold" />
-            </div>
-          </div>
+          <SummaryStrip
+            items={[
+              { label: "Put aside this month", value: <Money value={thisMonth} />, dark: true },
+              { label: "Saved so far", value: <Money value={savedAll} /> },
+            ]}
+          />
         )}
 
         {funds.length === 0 ? (
