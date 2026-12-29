@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, startOfMonth } from "../dates";
+import { addMonths, formatDate, startOfMonth } from "../dates";
 import { buildEvents } from "../engine/events";
 import { computePositions } from "../engine/ledger";
+import { reimbursements } from "../engine/reimburse";
 import type { CardStatement, CreditCard, Dataset, Lending, Loan, Transaction } from "../types";
-import { cardGrid, monthRange, owedGrid, rowTotal } from "./grids";
+import { cardGrid, fromOldestDue, monthRange, owedGrid, rowTotal } from "./grids";
 import { hrefForV2, toV2Href, v2Crumbs } from "./routes";
 
 const TODAY = "2026-10-11";
@@ -209,11 +210,57 @@ describe("Version 2 month tables", () => {
     const positions = computePositions(ds, TODAY);
     const months = monthRange("2026-10-01", 3);
     const events = buildEvents(ds, { from: "2026-08-01", to: "2026-12-31", today: TODAY, positions });
-    const g = owedGrid(ds, events, months, TODAY);
-    const row = g.groups[0].rows[0];
-    expect(row.label).toBe("Surya");
-    expect(row.cells["2026-10"]).toMatchObject({ amount: 10_222.64, status: "paid" });
-    expect(row.cells["2026-11"]).toMatchObject({ amount: 10_222.64, status: "upcoming" });
+    const g = owedGrid(ds, positions, events, months, TODAY);
+    const row = (id: string) => g.groups.find((x) => x.id === id)!.rows.find((r) => r.label === "Surya")!;
+    expect(row("people-received").cells["2026-10"]).toMatchObject({ amount: 10_222.64, status: "paid" });
+    expect(row("people").cells["2026-10"]).toBeUndefined();
+    expect(row("people").cells["2026-11"]).toMatchObject({ amount: 10_222.64, status: "upcoming" });
+  });
+
+  it("people owe me: starts at the oldest unpaid due, shows only what's left, and includes money with no date", () => {
+    const today = "2026-12-29";
+    const ds = emptyDs();
+    const lend = (id: string, amount: number, p: Partial<Lending>): Lending => ({ id, direction: "lent", person: id, amount, date: "2026-10-01", interest_rate: 0, include_in_projection: true, written_off: false, ...p });
+    ds.lendings = [
+      lend("Half paid", 10_000, { expected_date: "2026-11-01" }),
+      lend("Late", 900, { expected_date: "2026-11-01" }),
+      lend("No date", 548, { date: "2026-12-01" }),
+      lend("Paid up", 5_000, { expected_date: "2026-12-05" }),
+      lend("Later", 300, { expected_date: "2027-02-01" }),
+      lend("Separate", 9_000, { expected_date: "2026-08-01", track_separately: true }),
+      lend("Not coming back", 400, { expected_date: "2026-08-01", written_off: true }),
+    ];
+    const repay = (id: string, lending_id: string, amount: number, date: string) => ({ id, date, type: "lend_repayment" as const, amount, lending_id, account_id: "x", is_partial: false, reconciled: false, tags: [] });
+    ds.transactions = [repay("r1", "Paid up", 5_000, "2026-12-04"), repay("r2", "Half paid", 5_000, "2026-11-06")];
+    const build = () => {
+      const positions = computePositions(ds, today);
+      const months = fromOldestDue(monthRange("2026-12-01", 4), ds, positions, today);
+      const events = buildEvents(ds, { from: addMonths(`${months[0]}-01`, -2), to: `${months.at(-1)}-28`, today, positions });
+      const owed = reimbursements(ds, positions, today).reduce((s, x) => s + x.outstanding, 0);
+      return { months, owed, g: owedGrid(ds, positions, events, months, today) };
+    };
+
+    const { months, owed, g } = build();
+    expect(months).toEqual(monthRange("2026-11-01", 5));
+    const open = g.groups.find((x) => x.id === "people")!;
+    const cell = (p: string, m: string) => open.rows.find((r) => r.label === p)?.cells[m];
+    expect(cell("Half paid", "2026-11")).toMatchObject({ amount: 5_000, status: "late" });
+    expect(cell("Late", "2026-11")).toMatchObject({ amount: 900, status: "late" });
+    expect(cell("No date", "2026-12")).toMatchObject({ amount: 548, status: "late" });
+    expect(open.rows.find((r) => r.label === "No date")!.hint).toBe("No date set");
+    expect(open.rows.map((r) => r.label).sort()).toEqual(["Half paid", "Late", "Later", "No date"]);
+    // The same money as the People owe me list.
+    expect(rowTotal(open.total.cells, months)).toBe(owed);
+    const got = g.groups.find((x) => x.id === "people-received")!;
+    expect(got.total.cells["2026-11"]).toMatchObject({ amount: 5_000, status: "paid" });
+    expect(got.total.cells["2026-12"]).toMatchObject({ amount: 5_000, status: "paid" });
+
+    // Goes back a year at most; anything older stays visible in the first month.
+    ds.lendings.push(lend("Ancient", 700, { date: "2020-01-01", expected_date: "2020-02-01" }));
+    const old = build();
+    expect(old.months[0]).toBe("2025-12");
+    expect(rowTotal(old.g.groups[0].total.cells, old.months)).toBe(old.owed);
+    expect(old.g.groups[0].rows.find((r) => r.label === "Ancient")).toMatchObject({ hint: `Was due ${formatDate("2020-02-01")}`, cells: { "2025-12": { amount: 700, status: "late" } } });
   });
 });
 
