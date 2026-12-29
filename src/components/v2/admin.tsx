@@ -374,12 +374,12 @@ function UserDetail({ user, feedback, onBack, reloadFeedback }: { user: AdminUse
 
 function Mini({ icon: Icon, label, value, note }: { icon: typeof Users; label: string; value: string; note?: string }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-line bg-surface p-3 sm:p-4">
+    <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2">
       <p className="flex items-center gap-1.5 text-[12px] text-ink-3">
         <Icon className="h-3.5 w-3.5" aria-hidden />
         {label}
       </p>
-      <p className="num mt-0.5 truncate text-[19px] font-semibold">{value}</p>
+      <p className="num truncate text-[16px] font-semibold leading-snug">{value}</p>
       {note && <p className="truncate text-[11.5px] text-ink-3">{note}</p>}
     </div>
   );

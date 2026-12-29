@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { cardForMonth, leftInMonth, openingMonth, pickableMonths, type MonthBill } from "./due-month";
+import { buildDemoDataset } from "../data/demo";
+import { computePositions } from "../engine/ledger";
+import { monthMetrics } from "../engine/metrics";
+import { cardForMonth, dueFigures, leftInMonth, openingMonth, pickableMonths, type MonthBill } from "./due-month";
 
 const TODAY = "2026-12-29";
 const rs = (n: number) => `₹${n}`;
@@ -43,4 +46,26 @@ describe("cardForMonth", () => {
 it("counts only what is still to pay", () => {
   expect(leftInMonth(bills, "2026-12")).toBe(0);
   expect(leftInMonth(bills, "2027-01")).toBe(8387);
+});
+
+describe("dueFigures", () => {
+  const ds = buildDemoDataset(TODAY);
+  const positions = computePositions(ds, TODAY);
+  const parts = ["cards", "bills", "chits", "loans"] as const;
+  for (const month of ["2026-11-01", "2026-12-01", "2027-01-01", "2027-02-01"]) {
+    const m = monthMetrics(ds, positions, TODAY, undefined, month);
+    it(`${month}: All matches the month's own totals, and the sections add up to it`, () => {
+      const all = dueFigures(m);
+      expect([all.left, all.count, all.paid, all.late]).toEqual([m.unpaidAmount, m.unpaid.length, m.committedPaid, m.overdueAmount]);
+      const each = parts.map((p) => dueFigures(m, p));
+      for (const k of ["left", "count", "paid", "late", "lateCount"] as const) expect(each.reduce((s, x) => s + x[k], 0)).toBeCloseTo(all[k], 1);
+    });
+  }
+  it("counts only card bills under Credit cards", () => {
+    const m = monthMetrics(ds, positions, TODAY, undefined, "2027-01-01");
+    const bills = m.unpaid.filter((e) => e.kind === "card_bill");
+    expect(bills.length).toBeGreaterThan(0);
+    expect(dueFigures(m, "cards").left).toBeCloseTo(bills.reduce((s, e) => s + e.remaining, 0), 1);
+    expect(dueFigures(m, "cards").left).toBeLessThan(m.unpaidAmount);
+  });
 });

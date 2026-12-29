@@ -18,7 +18,8 @@ import { EmptyState } from "../ui/misc";
 import { ConfirmSheet, Sheet } from "../ui/sheet";
 import { deletePolicy, savePolicy } from "../insurance/actions";
 import { Cell2, DataTable, Details } from "./data-table";
-import { StatTile, StatusText, V2PageHeader } from "./ui";
+import { SummaryStrip } from "./holding-list";
+import { StatusText, V2PageHeader } from "./ui";
 
 const LIFE_KINDS = ["life", "term"];
 
@@ -85,17 +86,20 @@ export function InsuranceScreen() {
         />
       ) : (
         <>
-          <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-            <StatTile label="Premiums a year" value={yearly} note={`${active.length} active ${active.length === 1 ? "policy" : "policies"}`} />
-            <StatTile
-              label="Next premium"
-              value={soonest?.next?.remaining ?? 0}
-              tone={soonest?.next && soonest.next.date < today ? "danger" : undefined}
-              note={soonest?.next ? `${soonest.p.name} · ${relativeDays(today, soonest.next.date)}` : "Nothing due"}
-            />
-            <StatTile label="Life cover" value={lifeCover} note={lifeCover ? "Life + term" : "No life cover added"} />
-            <StatTile label="Health cover" value={healthCover} note={healthCover ? "Across health policies" : "No health cover added"} />
-          </div>
+          <SummaryStrip
+            className="mb-3"
+            items={[
+              { label: "Premiums a year", value: <Money value={yearly} />, note: `${active.length} active` },
+              {
+                label: "Next premium",
+                value: <Money value={soonest?.next?.remaining ?? 0} />,
+                tone: soonest?.next && soonest.next.date < today ? "text-danger" : undefined,
+                note: soonest?.next ? `${relativeDays(today, soonest.next.date)} · ${soonest.p.name}` : "Nothing due",
+              },
+              { label: "Life cover", value: <Money value={lifeCover} />, note: lifeCover ? "Life + term" : "None added" },
+              { label: "Health cover", value: <Money value={healthCover} />, note: healthCover ? undefined : "None added" },
+            ]}
+          />
           <DataTable
             label="Policies"
             rows={rows}

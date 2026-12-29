@@ -158,9 +158,9 @@ export function AllMoney() {
   const net = haveTotal - oweTotal;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between rounded-2xl bg-inverse px-4 py-3 text-on-inverse sm:px-5">
+      <div className="flex items-center justify-between rounded-xl bg-inverse px-4 py-2 text-on-inverse sm:px-5">
         <span className="text-[14px] font-semibold">What I have − what I owe</span>
-        <Money value={net} decimals className={cn("text-[20px] font-semibold text-inherit", net < 0 && "text-[#ff8a80]")} />
+        <Money value={net} decimals className={cn("text-[16px] font-semibold text-inherit", net < 0 && "text-[#ff8a80]")} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Section title="What I have" total={haveTotal} blocks={have} tone="have" />

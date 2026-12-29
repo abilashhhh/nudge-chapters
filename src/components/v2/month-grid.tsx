@@ -337,11 +337,11 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
           ))}
         </div>}
         {data.groups.length > 1 && (
-          <div className="mb-3 flex items-center justify-between rounded-2xl bg-inverse px-4 py-3 text-on-inverse">
+          <div className="mb-2 flex items-center justify-between rounded-xl bg-inverse px-4 py-2 text-on-inverse">
             <span className="text-[14px] font-semibold">
               {grandLabel} · {monthLabel(lm)}
             </span>
-            {data.grand[lm] ? <Money value={data.grand[lm].amount} decimals className="text-[18px] font-semibold text-inherit" /> : <span>–</span>}
+            {data.grand[lm] ? <Money value={data.grand[lm].amount} decimals className="text-[16px] font-semibold text-inherit" /> : <span>–</span>}
           </div>
         )}
         <div className="flex flex-col gap-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
@@ -20,21 +21,24 @@ export interface SummaryItem {
   note?: ReactNode;
   tone?: string;
   onClick?: () => void;
+  href?: string;
+  /** The figure that matters most: shown on the dark panel. */
+  dark?: boolean;
 }
 
 /**
  * A few figures side by side in one slim panel. `oneLine` puts label and amount on a single line on phones
- * and leaves the notes to wider screens.
+ * and leaves the notes to wider screens. Otherwise a note that doesn't fit beside its amount is left out whole.
  */
 export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem[]; oneLine?: boolean; className?: string }) {
   return (
     <div className={cn("overflow-hidden rounded-xl border border-line bg-line", className)}>
-      <div className={cn("grid grid-cols-2 gap-px", items.length === 6 ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-4")}>
+      <div className={cn("grid gap-px", items.length === 3 ? "grid-cols-3" : "grid-cols-2", items.length === 3 || items.length === 2 ? "" : items.length === 6 ? "sm:grid-cols-3 xl:grid-cols-6" : "sm:grid-cols-4")}>
         {items.map((i) => {
-          const cls = cn("min-w-0 bg-surface px-3 py-2 text-left", oneLine && "flex min-h-10 items-center justify-between gap-2 sm:block");
+          const cls = cn("min-w-0 px-3 py-2 text-left", i.dark ? "bg-inverse text-on-inverse" : "bg-surface", oneLine && "flex min-h-10 items-center justify-between gap-2 sm:block");
           const body = (
             <>
-              <span className="block truncate text-[12px] text-ink-3">
+              <span className={cn("block truncate text-[12px]", i.dark ? "opacity-75" : "text-ink-3")}>
                 {oneLine && i.short ? (
                   <>
                     <span className="sm:hidden">{i.short}</span>
@@ -44,14 +48,18 @@ export function SummaryStrip({ items, oneLine, className }: { items: SummaryItem
                   i.label
                 )}
               </span>
-              <span className={cn("flex min-w-0 items-baseline gap-2", oneLine && "shrink-0 sm:shrink")}>
+              <span className={cn("flex min-w-0 items-baseline gap-x-2", oneLine ? "shrink-0 sm:shrink" : "h-6 flex-wrap overflow-hidden")}>
                 <span className={cn("num shrink-0 text-[15px] font-semibold leading-snug sm:text-[16px]", i.tone)}>{i.value}</span>
-                {i.note && <span className={cn("min-w-0 truncate text-[11.5px] text-ink-3", oneLine && "hidden sm:inline")}>{i.note}</span>}
+                {i.note && <span className={cn(oneLine ? "min-w-0 truncate" : "whitespace-nowrap leading-6", "text-[11.5px]", i.dark ? "opacity-70" : "text-ink-3", oneLine && "hidden sm:inline")}>{i.note}</span>}
               </span>
             </>
           );
-          return i.onClick ? (
-            <button key={i.label} type="button" onClick={i.onClick} className={cn(cls, "transition-colors hover:bg-surface-2")}>
+          return i.href ? (
+            <Link key={i.label} href={i.href} className={cn(cls, "transition-colors hover:bg-surface-2")}>
+              {body}
+            </Link>
+          ) : i.onClick ? (
+            <button key={i.label} type="button" onClick={i.onClick} className={cn(cls, "transition-colors", i.dark ? "hover:opacity-95" : "hover:bg-surface-2")}>
               {body}
             </button>
           ) : (

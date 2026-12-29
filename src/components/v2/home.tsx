@@ -1,9 +1,9 @@
 "use client";
 
-import { Lightbulb, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Lightbulb, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo } from "react";
 import { cn } from "@/lib/cn";
 import { addDays, endOfMonth, formatDate, formatMonthLong, monthKey, startOfMonth } from "@/lib/dates";
 import { buildEvents, isPending } from "@/lib/engine/events";
@@ -19,6 +19,7 @@ import { useExplain } from "../explain";
 import { Money } from "../money";
 import { useSelectedMonth } from "../ui/month-picker";
 import { DueMonths } from "./due-months";
+import { SummaryStrip } from "./holding-list";
 import { MoneyInOut } from "./money-in-out";
 import { SmsBanner } from "./sms";
 import { greeting } from "./ui";
@@ -32,30 +33,6 @@ const LINE_WORDS: Record<string, string> = {
   "Remaining spending budgets": "Budgets left this month",
   "Set aside in reserves": "Money set aside",
 };
-
-/** One of Home's four main numbers. */
-function BigTile({ label, note, href, onClick, dark, children }: { label: ReactNode; note?: ReactNode; href?: string; onClick?: () => void; dark?: boolean; children: ReactNode }) {
-  const cls = cn(
-    "flex min-w-0 flex-col rounded-2xl border p-4 text-left transition-colors sm:p-5",
-    dark ? "border-transparent bg-inverse text-on-inverse hover:opacity-95" : "border-line bg-surface hover:border-line-strong",
-  );
-  const body = (
-    <>
-      <span className={cn("block truncate text-[12.5px] sm:text-[13px]", dark ? "opacity-75" : "text-ink-3")}>{label}</span>
-      <span className="display mt-1 block truncate text-[22px] font-semibold leading-tight sm:text-[28px]">{children}</span>
-      {note && <span className={cn("mt-1 block truncate text-[12px]", dark ? "opacity-70" : "text-ink-3")}>{note}</span>}
-    </>
-  );
-  return href ? (
-    <Link href={href} className={cls}>
-      {body}
-    </Link>
-  ) : (
-    <button type="button" onClick={onClick} className={cls}>
-      {body}
-    </button>
-  );
-}
 
 export function V2Home() {
   const f = useFinance();
@@ -133,59 +110,49 @@ export function V2Home() {
       <SmsBanner />
 
       {/* 2 · The four numbers that matter, in order: money in bank, to pay, free to spend, total worth */}
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <BigTile label={`Money in bank${when}`} href="/my-money">
-          <Money value={snap.cash} projected={est} className="text-inherit" />
-        </BigTile>
-        <BigTile
-          label={isCurrent ? "To pay this month" : `To pay in ${formatMonthLong(monthKey(sel)).split(" ")[0]}`}
-          href="/to-pay"
-          note={
-            month.overdue.length ? (
-              <span className="text-danger">{month.overdue.length} late</span>
-            ) : (
-              `${month.unpaid.length} payment${month.unpaid.length === 1 ? "" : "s"}`
-            )
-          }
-        >
-          <Money value={month.period === "past" ? month.committedPaid : month.unpaidAmount} projected={month.period === "future"} className="text-inherit" />
-        </BigTile>
-        <BigTile
-          dark
-          label={freeLabel}
-          note="How it's worked out"
-          onClick={() =>
-            explain({
-              title: freeLabel,
-              intro: "Money in bank, minus what you still have to pay this month and what's left in your budgets.",
-              lines: month.spendableLines.map((l) => ({ label: LINE_WORDS[l.label] ?? l.label, amount: l.amount, projected: month.period === "future" })),
-              total: { label: "Free to spend", amount: month.spendable, projected: month.period === "future" },
-            })
-          }
-        >
-          <Money
-            value={month.period === "past" ? month.spentThisMonth : month.spendable}
-            projected={month.period === "future"}
-            className={cn("text-inherit", month.spendable < 0 && month.period !== "past" && "text-[#ff8a80]")}
-          />
-        </BigTile>
-        <BigTile
-          label={`Total worth${when}`}
-          href="/menu/future"
-          note={
-            change != null && Math.abs(change) >= 1 ? (
-              <span className={cn("inline-flex items-center gap-1", change >= 0 ? "text-ok" : "text-danger")}>
-                {change >= 0 ? <TrendingUp className="h-3.5 w-3.5" aria-hidden /> : <TrendingDown className="h-3.5 w-3.5" aria-hidden />}
-                {formatMoney(Math.abs(change), ctx)} vs last month
-              </span>
-            ) : (
-              "What you have − what you owe"
-            )
-          }
-        >
-          <Money value={snap.netWorth} projected={est} className="text-inherit" tone="auto" />
-        </BigTile>
-      </div>
+      <SummaryStrip
+        items={[
+          { label: `Money in bank${when}`, href: "/my-money", value: <Money value={snap.cash} projected={est} /> },
+          {
+            label: isCurrent ? "To pay this month" : `To pay in ${formatMonthLong(monthKey(sel)).split(" ")[0]}`,
+            href: "/to-pay",
+            value: <Money value={month.period === "past" ? month.committedPaid : month.unpaidAmount} projected={est} />,
+            note: month.overdue.length ? <span className="text-danger">{month.overdue.length} late</span> : `${month.unpaid.length} payment${month.unpaid.length === 1 ? "" : "s"}`,
+          },
+          {
+            label: freeLabel,
+            dark: true,
+            value: (
+              <Money
+                value={month.period === "past" ? month.spentThisMonth : month.spendable}
+                projected={est}
+                className={cn("text-inherit", month.spendable < 0 && month.period !== "past" && "text-[#ff8a80]")}
+              />
+            ),
+            note: "How it's worked out",
+            onClick: () =>
+              explain({
+                title: freeLabel,
+                intro: "Money in bank, minus what you still have to pay this month and what's left in your budgets.",
+                lines: month.spendableLines.map((l) => ({ label: LINE_WORDS[l.label] ?? l.label, amount: l.amount, projected: est })),
+                total: { label: "Free to spend", amount: month.spendable, projected: est },
+              }),
+          },
+          {
+            label: `Total worth${when}`,
+            href: "/menu/future",
+            value: <Money value={snap.netWorth} projected={est} tone="auto" />,
+            note:
+              change != null && Math.abs(change) >= 1 ? (
+                <span className={change >= 0 ? "text-ok" : "text-danger"}>
+                  {change >= 0 ? "▲" : "▼"} {formatMoney(Math.abs(change), ctx)} vs last month
+                </span>
+              ) : (
+                "What you have − what you owe"
+              ),
+          },
+        ]}
+      />
       <div className="-mt-2 flex flex-wrap gap-x-5 gap-y-1 px-1 text-[13px] text-ink-3">
         <Link href="/my-money?tab=owed" className="hover:text-ink">
           People owe me <Money value={snap.receivables} projected={est} className="font-semibold text-ink-2" />

@@ -9,7 +9,6 @@ import { addMonths, endOfMonth, startOfMonth } from "@/lib/dates";
 import { buildEvents, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
 import type { CellStatus } from "@/lib/v2/grids";
-import { Money } from "../money";
 
 /** Sections reached from the bottom bar: on phones the bar already says where you are. */
 const BAR_SECTIONS = ["/my-money", "/to-pay", "/trading", "/daily", "/menu"];
@@ -44,58 +43,6 @@ export function V2PageHeader({ title, shortTitle, actions }: { title: string; sh
       {actions && <div className="ml-auto flex flex-wrap gap-2">{actions}</div>}
     </div>
   );
-}
-
-/** A summary tile: muted label, one amount, optional note. Taps through when given a link or action. */
-export function StatTile({
-  label,
-  value,
-  note,
-  href,
-  onClick,
-  projected,
-  tone,
-  dark,
-}: {
-  label: ReactNode;
-  value: number;
-  note?: ReactNode;
-  href?: string;
-  onClick?: () => void;
-  projected?: boolean;
-  tone?: "auto" | "pl" | "danger";
-  dark?: boolean;
-}) {
-  const body = (
-    <>
-      <span className={cn("block truncate text-[12px] sm:text-[12.5px]", dark ? "opacity-75" : "text-ink-3")}>{label}</span>
-      <Money
-        value={value}
-        projected={projected}
-        tone={tone === "auto" || tone === "pl" ? tone : undefined}
-        className={cn("display mt-0.5 block truncate text-[17px] font-semibold leading-tight sm:text-[22px]", tone === "danger" && value > 0.5 && "text-danger", dark && "text-inherit")}
-      />
-      {note && <span className={cn("mt-0.5 block truncate text-[11.5px]", dark ? "opacity-70" : "text-ink-3")}>{note}</span>}
-    </>
-  );
-  const cls = cn(
-    "block min-w-0 rounded-2xl border p-3 text-left transition-colors sm:p-4",
-    dark ? "border-transparent bg-inverse text-on-inverse" : "border-line bg-surface",
-    (href || onClick) && (dark ? "hover:opacity-95" : "hover:border-line-strong"),
-  );
-  if (href)
-    return (
-      <Link href={href} className={cls}>
-        {body}
-      </Link>
-    );
-  if (onClick)
-    return (
-      <button type="button" onClick={onClick} className={cn(cls, "w-full")}>
-        {body}
-      </button>
-    );
-  return <div className={cls}>{body}</div>;
 }
 
 export const STATUS_WORD: Record<CellStatus, string> = {

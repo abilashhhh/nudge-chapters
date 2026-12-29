@@ -43,10 +43,12 @@ function Back({ href, label }: { href: string; label: string }) {
 
 function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: "ok" | "warn" | "danger" }) {
   return (
-    <div className="min-w-0 rounded-2xl border border-line bg-surface p-3 sm:p-4">
-      <p className="text-[12px] text-ink-3">{label}</p>
-      <p className={cn("num anim-count mt-0.5 truncate text-[19px] font-semibold leading-tight sm:text-[21px]", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "danger" && "text-danger")}>{value}</p>
-      {note && <p className="mt-0.5 truncate text-[11.5px] text-ink-3">{note}</p>}
+    <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2">
+      <p className="truncate text-[12px] text-ink-3">{label}</p>
+      <div className="flex flex-wrap items-baseline gap-x-2">
+      <p className={cn("num anim-count min-w-0 truncate text-[15px] font-semibold leading-snug sm:text-[16px]", tone === "ok" && "text-ok", tone === "warn" && "text-warn", tone === "danger" && "text-danger")}>{value}</p>
+      {note && <p className="min-w-0 truncate text-[11.5px] text-ink-3">{note}</p>}
+      </div>
     </div>
   );
 }
@@ -397,7 +399,7 @@ export function AccountDetailScreen() {
           </div>
         </div>
         <div className="flex flex-col gap-3">
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 xl:grid-cols-4">
             <Stat label="Balance" value={m(bal)} note={a.last_verified_at ? `Checked ${formatDate(a.last_verified_at, "short")}` : "Not checked yet"} tone={bal < 0 ? "danger" : undefined} />
             <Stat label="In this month" value={m(cur.in)} tone="ok" />
             <Stat label="Out this month" value={m(cur.out)} />
@@ -646,7 +648,7 @@ export function HoldingDetailScreen() {
             <Button icon={<Pencil className="h-4 w-4" />} onClick={() => ui.openEditor("investment", i.id)}>Edit</Button>
           </div>
         </div>
-        <div className="grid grid-cols-2 content-start gap-3 xl:grid-cols-3">
+        <div className="grid grid-cols-2 content-start gap-2 xl:grid-cols-3">
           <Stat label="Value today" value={m(p.value)} note={i.value_as_of ? `As of ${formatDate(i.value_as_of, "short")}` : undefined} />
           <Stat label="Money put in" value={m(p.invested)} />
           <Stat label={p.gain >= 0 ? "Profit" : "Loss"} value={formatMoney(p.gain, c, { sign: true, decimals: true })} note={formatPct(p.gainPct)} tone={p.gain >= 0 ? "ok" : "danger"} />
