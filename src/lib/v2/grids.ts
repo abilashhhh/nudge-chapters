@@ -9,7 +9,7 @@ import { dueDateFor, isPending, statementDateOnOrAfter, SETTLED, type FinEvent }
 import type { Positions } from "../engine/ledger";
 import { personKey } from "../engine/reimburse";
 import { round2 } from "../money";
-import type { Dataset, ISODate } from "../types";
+import type { Dataset, ISODate, Lending } from "../types";
 
 /** ✓ Paid · ⏰ Due this week · ⚠ Late · ○ Upcoming · — Skipped · ½ Part paid */
 export type CellStatus = "paid" | "due" | "late" | "upcoming" | "skipped" | "partial";
@@ -497,55 +497,101 @@ export function loanGrid(ds: Dataset, positions: Positions, events: FinEvent[], 
 // My Money → People owe me
 // ---------------------------------------------------------------------------
 
+/** A repayment with no expected date: the engine has no event for it, so tapping it opens "money received". */
+export const OPEN_LENDING = "lend-open:";
+
+/** The months of the People owe me table, starting earlier when someone hasn't paid a due from an earlier month (up to a year back). */
+export function fromOldestDue(months: string[], ds: Dataset, positions: Positions, today: ISODate): string[] {
+  const oldest = ds.lendings
+    .filter((l) => l.direction === "lent" && !l.track_separately && l.expected_date && l.expected_date < today && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5)
+    .map((l) => monthKey(l.expected_date!))
+    .sort()[0];
+  if (!oldest || !months.length || oldest >= months[0]) return months;
+  const limit = monthRange(`${Number(months[0].slice(0, 4)) - 1}-${months[0].slice(5)}-01`, 1)[0];
+  const start = oldest < limit ? limit : oldest;
+  const span = (Number(months[0].slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(months[0].slice(5)) - Number(start.slice(5));
+  return [...monthRange(`${start}-01`, span), ...months];
+}
+
 /**
- * One row per person. A cell holds what they should pay that month (still to come, from the engine's expected
- * repayments) plus what they actually paid back that month (recorded repayments, shown ✓).
+ * Two groups, one row per person in each: what's still to get, and what was paid back. They're kept apart so
+ * "Still to get" adds up to the same money as the People owe me list.
+ *
+ * Late money shows in the month it was due (see `fromOldestDue`). Money lent without a date is still owed now, so
+ * it sits in the current month, marked "No date set".
  */
-export function owedGrid(ds: Dataset, events: FinEvent[], months: string[], today: ISODate): MonthGridData {
-  const people = new Map<string, { person: string; evs: FinEvent[] }>();
-  const lendingPerson = new Map<string, string>();
-  for (const l of ds.lendings) {
-    if (l.direction !== "lent" || l.track_separately) continue;
-    const p = personKey(l.person);
-    lendingPerson.set(l.id, p);
-    if (!people.has(p.toLowerCase())) people.set(p.toLowerCase(), { person: p, evs: [] });
-  }
+export function owedGrid(ds: Dataset, positions: Positions, events: FinEvent[], months: string[], today: ISODate): MonthGridData {
+  const cur = monthKey(today);
+  const lent = new Map(ds.lendings.filter((l) => l.direction === "lent" && !l.track_separately).map((l) => [l.id, l]));
+  const received: FinEvent[] = [];
+  const open: FinEvent[] = [];
+  const base = (l: Lending, date: ISODate, amount: number) => ({
+    source: "lending" as const,
+    sourceId: l.id,
+    lendingId: l.id,
+    occurrence: date,
+    date,
+    kind: "lend_due" as const,
+    title: `Repayment from ${l.person}`,
+    amount,
+    flow: "in" as const,
+    isFixed: false,
+    isEssential: false,
+    excluded: false,
+    estimated: false,
+  });
+
+  const planned = new Set<string>();
   for (const e of events) {
-    if (e.kind !== "lend_due" || !e.lendingId) continue;
-    const p = lendingPerson.get(e.lendingId);
-    if (p) people.get(p.toLowerCase())!.evs.push(e);
+    if (e.kind !== "lend_due" || !e.lendingId || !lent.has(e.lendingId)) continue;
+    planned.add(e.lendingId);
+    open.push(e);
   }
-  // Repayments already received become "paid" pseudo-events built straight from the transactions.
-  for (const t of ds.transactions) {
-    if (t.type !== "lend_repayment" || !t.lending_id) continue;
-    const p = lendingPerson.get(t.lending_id);
-    if (!p) continue;
-    people.get(p.toLowerCase())!.evs.push({
-      key: `tx:${t.id}`,
-      source: "lending",
-      sourceId: t.lending_id,
-      lendingId: t.lending_id,
-      occurrence: t.date,
-      date: t.date,
-      kind: "lend_due",
-      title: `Repayment from ${p}`,
-      amount: t.amount,
-      paid: t.amount,
-      remaining: 0,
-      status: "received",
-      flow: "in",
-      isFixed: false,
-      isEssential: false,
-      certainty: "known",
-      excluded: false,
-      estimated: false,
-      txIds: [t.id],
+  for (const l of lent.values()) {
+    const left = positions.lendings.get(l.id)?.outstanding ?? 0;
+    if (left <= 0.5 || planned.has(l.id)) continue;
+    // Due after the months shown: nothing to show yet.
+    if (l.expected_date && l.expected_date >= today) continue;
+    // No date, or due so long ago that the events don't reach back to it.
+    open.push({
+      ...base(l, l.expected_date ?? l.date, left),
+      key: l.expected_date ? `lending:${l.id}:${l.expected_date}` : `${OPEN_LENDING}${l.id}`,
+      paid: 0,
+      remaining: left,
+      status: l.expected_date ? "overdue" : "planned",
+      certainty: "expected",
+      txIds: [],
     });
   }
-  const rows: GridRow[] = [...people.values()]
-    .map(({ person, evs }) => ({ id: `person:${person.toLowerCase()}`, label: person, cells: cellsFrom(evs, months, today), ref: { kind: "person" as const, id: person } }))
-    .filter((r) => Object.keys(r.cells).length);
-  const groups: GridGroup[] = rows.length ? [{ id: "people", label: "People owe me", total: { id: "people-total", label: "All people", cells: sumCells(rows.map((r) => r.cells), months) }, rows }] : [];
+  for (const t of ds.transactions) {
+    const l = t.type === "lend_repayment" && t.lending_id ? lent.get(t.lending_id) : undefined;
+    if (l) received.push({ ...base(l, t.date, t.amount), key: `tx:${t.id}`, paid: t.amount, remaining: 0, status: "received", certainty: "known", txIds: [t.id] });
+  }
+
+  const undated = (e: FinEvent) => e.key.startsWith(OPEN_LENDING);
+  // Due before the first month shown, with this month on screen: kept in the first month so it's never left out.
+  const tooOld = (e: FinEvent) => !undated(e) && isPending(e) && e.date < today && monthKey(e.date) < months[0] && months.includes(cur);
+  const openMonth = (e: FinEvent) => (undated(e) ? cur : tooOld(e) ? months[0] : monthKey(e.date));
+  const hintFor = (evs: FinEvent[]) => {
+    const old = evs.filter(tooOld).map((e) => e.date).sort()[0];
+    return old ? `Was due ${formatDate(old)}` : months.includes(cur) && evs.some(undated) ? "No date set" : undefined;
+  };
+
+  const group = (id: string, label: string, evs: FinEvent[], monthOf?: (e: FinEvent) => string): GridGroup | null => {
+    const people = new Map<string, { person: string; evs: FinEvent[] }>();
+    for (const e of evs) {
+      const person = personKey(lent.get(e.lendingId!)!.person);
+      const p = people.get(person.toLowerCase()) ?? { person, evs: [] };
+      p.evs.push(e);
+      people.set(person.toLowerCase(), p);
+    }
+    const rows: GridRow[] = [...people.values()]
+      .map((p) => ({ id: `${id}:${p.person.toLowerCase()}`, label: p.person, hint: monthOf ? hintFor(p.evs) : undefined, cells: cellsFrom(p.evs, months, today, monthOf), ref: { kind: "person" as const, id: p.person } }))
+      .filter((r) => Object.keys(r.cells).length)
+      .sort((a, b) => rowTotal(b.cells, months) - rowTotal(a.cells, months));
+    return rows.length ? { id, label, total: { id: `${id}-total`, label: "All people", cells: sumCells(rows.map((r) => r.cells), months) }, rows } : null;
+  };
+  const groups = [group("people", "Still to get", open, openMonth), group("people-received", "Received", received)].filter((g): g is GridGroup => !!g);
   return { months, groups, grand: sumCells(groups.map((g) => g.total.cells), months) };
 }
 
