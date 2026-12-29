@@ -33,6 +33,9 @@ export interface MarketIpo {
   rhpUrl: string | null;
   drhpUrl: string | null;
   registrar: { name: string; website: string | null; email: string | null; phone: string | null } | null;
+  /** Grey market premium, ₹ a share, from an unofficial site (gmp.ts), and when that site updated it. */
+  gmp?: number | null;
+  gmpAt?: string | null;
 }
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
@@ -88,6 +91,8 @@ export function readIpo(raw: Raw, prev?: MarketIpo | null): MarketIpo | null {
     registrar: raw.registrar_info
       ? text(r.name) ? { name: text(r.name)!, website: link(r.website), email: text(r.email), phone: text(r.contact_number) } : null
       : prev?.registrar ?? null,
+    gmp: prev?.gmp ?? null,
+    gmpAt: prev?.gmpAt ?? null,
   };
 }
 
