@@ -8,3 +8,6 @@ out
 next-env.d.ts
 .DS_Store
 coverage
+
+# Collected daily by scripts/fund-data.mjs, never committed
+public/funds

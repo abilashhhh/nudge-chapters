@@ -32,7 +32,7 @@ export const V2_DAILY: { tab: string; label: string }[] = [
 export const V2_TABS: Record<string, Record<string, string>> = {
   "/my-money": { accounts: "Bank accounts", owed: "People owe me", funds: "Mutual funds", stocks: "Stocks", epf: "EPF & PF", chits: "Chits", commodities: "Commodities", other: "Other savings" },
   "/to-pay": { cards: "Credit cards", chits: "Monthly investments", loans: "Loans & borrowed" },
-  "/trading": { intraday: "Intraday", trades: "Swing & F&O", holdings: "Holdings", ipos: "IPOs" },
+  "/trading": { intraday: "Intraday", trades: "Swing & F&O", holdings: "Holdings", funds: "Mutual funds", ipos: "IPOs" },
   "/daily": Object.fromEntries(V2_DAILY.map((d) => [d.tab, d.label])),
   "/menu/settings": {
     profile: "Profile",
@@ -188,6 +188,7 @@ export function v2Crumbs(pathname: string, search: string | URLSearchParams = ""
   const top = V2_NAV.find((n) => n.href !== "/" && isActiveV2(path, n.href));
   if (top) out.push({ label: top.label, href: top.href });
   if (V2_MENU_PAGES[path]) out.push({ label: V2_MENU_PAGES[path], href: path });
+  if (path === "/trading/fund") out.push({ label: "Mutual funds", href: "/trading?tab=funds" });
   const tabs = V2_TABS[path];
   if (tabs) {
     const tab = q.get("tab") && tabs[q.get("tab")!] ? q.get("tab")! : V2_DEFAULT_TAB[path];
