@@ -24,7 +24,7 @@ import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
 import { useTraining } from "../training/actions";
 import { EntityIcon } from "./entity-icon";
-import { FundExplorer } from "./fund-explorer";
+import { FundExplorer, focusFundSearch } from "./fund-explorer";
 import { IpoTab } from "./ipo";
 import { HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
@@ -86,7 +86,11 @@ export function TradingScreen() {
         tab={tab}
         actions={
           <div className="flex gap-2">
-            <Button size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>Import</Button>
+            {tab === "funds" ? (
+              <Button size="sm" icon={<Search className="h-4 w-4" />} onClick={focusFundSearch}>Find funds</Button>
+            ) : (
+              <Button size="sm" icon={<FileUp className="h-4 w-4" />} onClick={() => setImporting(true)}>Import</Button>
+            )}
             <Button
               size="sm"
               variant="primary"
