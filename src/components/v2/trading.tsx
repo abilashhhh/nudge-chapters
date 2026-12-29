@@ -17,15 +17,16 @@ import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
 import { Button } from "../ui/button";
+import { Money } from "../money";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
-import { HoldingTile } from "./detail-pages";
 import Link from "next/link";
 import { TRAINING_PATH } from "../training/nav";
 import { useTraining } from "../training/actions";
 import { EntityIcon } from "./entity-icon";
 import { IpoTab } from "./ipo";
+import { HoldingList, HoldingsView, SummaryStrip } from "./holding-list";
 import { ImportTradesSheet, IpoSheet, TradeSheet } from "./trading-sheets";
-import { StatTile, V2PageHeader } from "./ui";
+import { V2PageHeader } from "./ui";
 
 const TABS = ["overview", "intraday", "trades", "holdings", "funds", "ipos"] as const;
 type Tab = (typeof TABS)[number];
@@ -60,16 +61,6 @@ function Card({ title, sub, children, className, action }: { title: string; sub?
       </div>
       {children}
     </section>
-  );
-}
-
-function Mini({ label, value, tone, note }: { label: string; value: string; tone?: string; note?: string }) {
-  return (
-    <div className="min-w-0 rounded-2xl border border-line bg-surface p-3">
-      <p className="truncate text-[12px] text-ink-3">{label}</p>
-      <p className={cn("num mt-0.5 truncate text-[18px] font-semibold", tone)}>{value}</p>
-      {note && <p className="truncate text-[11.5px] text-ink-3">{note}</p>}
-    </div>
   );
 }
 
@@ -109,12 +100,16 @@ export function TradingScreen() {
           </div>
         }
       />
-      <div className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
-        <StatTile label="Trading profit" value={all.net} tone="pl" note={`${all.count} closed trade${all.count === 1 ? "" : "s"}`} onClick={() => setTab("overview")} />
-        <StatTile label={`This month (${formatMonth(month, false)})`} value={monthNet} tone="pl" onClick={() => setTab("intraday")} />
-        <StatTile label="Holdings profit" value={holdGain} tone="pl" note={`${stocks.length} stock${stocks.length === 1 ? "" : "s"}`} onClick={() => setTab("holdings")} />
-        <StatTile label="IPO gains" value={ist.gains} tone="pl" note={`${ist.allotted} of ${ist.decided} allotted`} onClick={() => setTab("ipos")} />
-      </div>
+      <SummaryStrip
+        oneLine
+        className="mb-3"
+        items={[
+          { label: "Trading profit", short: "Trading", value: <Money value={all.net} tone="pl" />, note: `${all.count} closed trade${all.count === 1 ? "" : "s"}`, onClick: () => setTab("overview") },
+          { label: `This month (${formatMonth(month, false)})`, short: "This month", value: <Money value={monthNet} tone="pl" />, onClick: () => setTab("intraday") },
+          { label: "Holdings profit", short: "Holdings", value: <Money value={holdGain} tone="pl" />, note: `${stocks.length} stock${stocks.length === 1 ? "" : "s"}`, onClick: () => setTab("holdings") },
+          { label: "IPO gains", short: "IPOs", value: <Money value={ist.gains} tone="pl" />, note: `${ist.allotted} of ${ist.decided} allotted`, onClick: () => setTab("ipos") },
+        ]}
+      />
       <Tabs<Tab | "training" | "paper">
         className="mb-4"
         value={tab}
@@ -130,8 +125,12 @@ export function TradingScreen() {
           { id: "paper", label: "Paper Trading" },
         ]}
       />
-      {tab === "overview" && <PaperTile />}
-      {tab === "overview" && <TrainingTile />}
+      {tab === "overview" && (
+        <div className="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <PaperTile />
+          <TrainingTile />
+        </div>
+      )}
       {tab === "overview" && <Overview trades={trades} onOpen={openTrade} onAdd={() => addTrade()} onImport={() => setImporting(true)} />}
       {tab === "intraday" && <Intraday trades={trades.filter((t) => t.segment === "intraday")} onOpen={openTrade} onAdd={() => addTrade("intraday")} />}
       {tab === "trades" && <Positional trades={trades.filter((t) => t.segment !== "intraday")} onOpen={openTrade} onAdd={() => addTrade("swing")} />}
@@ -407,14 +406,16 @@ function Intraday({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Trad
   const green = inMonth.filter((d) => d.pnl > 0).length;
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-        <Mini label="Win rate" value={formatPct(st.winRate * 100, 0)} note={`${st.wins} won · ${st.losses} lost`} tone={st.winRate >= 0.5 ? "text-ok" : "text-danger"} />
-        <Mini label="Average win" value={formatMoney(st.avgWin, ctx)} tone="text-ok" />
-        <Mini label="Average loss" value={formatMoney(-st.avgLoss, ctx)} tone="text-danger" />
-        <Mini label="Profit factor" value={Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : "∞"} note="Won ÷ lost; above 1 is profitable" tone={st.profitFactor >= 1 ? "text-ok" : "text-danger"} />
-        <Mini label="Best day" value={bestDay ? formatMoney(bestDay.pnl, ctx, { sign: true }) : "—"} note={bestDay ? formatDate(bestDay.day, "medium") : undefined} tone="text-ok" />
-        <Mini label={streak.currentGreen ? "Green-day streak" : "Red-day streak"} value={`${streak.current} day${streak.current === 1 ? "" : "s"}`} note={`Longest green run ${streak.bestGreen}`} tone={streak.currentGreen ? "text-ok" : "text-danger"} />
-      </div>
+      <SummaryStrip
+        items={[
+          { label: "Win rate", value: formatPct(st.winRate * 100, 0), note: `${st.wins} won · ${st.losses} lost`, tone: st.winRate >= 0.5 ? "text-ok" : "text-danger" },
+          { label: "Average win", value: <Money value={st.avgWin} />, tone: "text-ok" },
+          { label: "Average loss", value: <Money value={-st.avgLoss} />, tone: "text-danger" },
+          { label: "Profit factor", value: Number.isFinite(st.profitFactor) ? st.profitFactor.toFixed(2) : "∞", note: "Won ÷ lost; above 1 is profitable", tone: st.profitFactor >= 1 ? "text-ok" : "text-danger" },
+          { label: "Best day", value: bestDay ? <Money value={bestDay.pnl} sign /> : "—", note: bestDay ? formatDate(bestDay.day, "medium") : undefined, tone: "text-ok" },
+          { label: streak.currentGreen ? "Green-day streak" : "Red-day streak", value: `${streak.current} day${streak.current === 1 ? "" : "s"}`, note: `Longest green run ${streak.bestGreen}`, tone: streak.currentGreen ? "text-ok" : "text-danger" },
+        ]}
+      />
       <Card
         title={formatMonth(mo)}
         sub={`${inMonth.length} trading day${inMonth.length === 1 ? "" : "s"} · ${green} green · ${inMonth.length - green} red`}
@@ -481,12 +482,14 @@ function Positional({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Tr
           ))}
         </div>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Mini label="Profit (closed)" value={formatMoney(st.net, ctx, { sign: true })} tone={plc(st.net)} />
-        <Mini label="Win rate" value={formatPct(st.winRate * 100, 0)} note={`${st.count} closed`} />
-        <Mini label="Open positions" value={String(open.length)} note={open.length ? `${formatMoney(open.reduce((s, t) => s + tradeValue(t), 0), ctx)} put in` : undefined} />
-        <Mini label="Average hold" value={(() => { const c = list.filter((t) => !isOpen(t)); return c.length ? `${Math.round(c.reduce((s, t) => s + Math.max(0, (parseISO(t.exit_date!).getTime() - parseISO(t.entry_date).getTime()) / 864e5), 0) / c.length)} days` : "—"; })()} />
-      </div>
+      <SummaryStrip
+        items={[
+          { label: "Profit (closed)", value: <Money value={st.net} sign />, tone: plc(st.net) },
+          { label: "Win rate", value: formatPct(st.winRate * 100, 0), note: `${st.count} closed` },
+          { label: "Open positions", value: String(open.length), note: open.length ? `${formatMoney(open.reduce((s, t) => s + tradeValue(t), 0), ctx)} put in` : undefined },
+          { label: "Average hold", value: (() => { const c = list.filter((t) => !isOpen(t)); return c.length ? `${Math.round(c.reduce((s, t) => s + Math.max(0, (parseISO(t.exit_date!).getTime() - parseISO(t.entry_date).getTime()) / 864e5), 0) / c.length)} days` : "—"; })() },
+        ]}
+      />
       {open.length > 0 && (
         <Card title="Open positions" sub="Still holding. Tap one to record the exit.">
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -516,8 +519,7 @@ function Positional({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Tr
 // ---------------------------------------------------------------------------
 
 function Holdings() {
-  const { positions, ds, today, ctx } = useFinance();
-  const router = useRouter();
+  const { positions, ds, today } = useFinance();
   const list = [...positions.investments.values()].filter((p) => !p.investment.archived && (p.investment.type === "stock" || p.investment.type === "etf")).sort((a, b) => b.valueBase - a.valueBase);
   if (!list.length)
     return <EmptyState icon={Wallet} title="No stocks yet" body="Stocks and ETFs you own show here, with long-term and short-term holdings split out." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => useUI.getState().openEditor("investment", undefined, { type: "stock" })}>Add a stock</Button>} />;
@@ -528,50 +530,23 @@ function Holdings() {
   const groups: { id: "long" | "short" | "unknown"; title: string; sub: string }[] = [
     { id: "long", title: "Long term", sub: "Held over a year: gains are long-term capital gains." },
     { id: "short", title: "Short term", sub: "Held a year or less." },
-    { id: "unknown", title: "Purchase date not set", sub: "Edit the stock and add when you bought it to see which it is." },
+    { id: "unknown", title: "Purchase date not set", sub: "Add when you bought it to see long or short term." },
   ];
   return (
-    <div className="flex flex-col gap-4">
-      <section aria-label="Your stocks" className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-        {list.map((p, i) => (
-          <div key={p.investment.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-            <HoldingTile id={p.investment.id} index={i} onClick={() => router.push(`/my-money/holding?id=${p.investment.id}`)} />
-          </div>
-        ))}
-      </section>
-      {groups.map((g) => {
-        const rs = rows.filter((r) => r.term === g.id);
-        if (!rs.length) return null;
-        const val = rs.reduce((s, r) => s + r.p.valueBase, 0);
-        const gain = rs.reduce((s, r) => s + r.p.gain, 0);
-        return (
-          <Card key={g.id} title={g.title} sub={g.sub} action={<span className="text-right"><span className="num block text-[15px] font-semibold">{formatMoney(val, ctx)}</span><span className={cn("num block text-[12px]", plc(gain))}>{formatMoney(gain, ctx, { sign: true })}</span></span>}>
-            <ul className="-mx-2 flex flex-col">
-              {rs.map(({ p, since }) => (
-                <li key={p.investment.id}>
-                  <button type="button" onClick={() => router.push(`/my-money/holding?id=${p.investment.id}`)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-surface-2">
-                    <EntityIcon kind="stock" name={p.investment.name} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14.5px] font-medium">{p.investment.name}</span>
-                      <span className="num block truncate text-[12px] text-ink-3">
-                        {p.units != null ? `${p.units.toLocaleString("en-IN")} shares` : ""}
-                        {p.price != null ? ` · ${formatMoney(p.price, ctx, { decimals: true })}` : ""}
-                        {since ? ` · since ${formatDate(since, "medium")}` : ""}
-                        {since && g.id === "short" ? ` · long term in ${daysToLongTerm(since, today)} days` : ""}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right">
-                      <span className="num block text-[14.5px] font-semibold">{formatMoney(p.value, ctx)}</span>
-                      <span className={cn("num block text-[11.5px]", plc(p.gain))}>{formatMoney(p.gain, ctx, { sign: true })} ({p.gainPct >= 0 ? "+" : ""}{formatPct(p.gainPct)})</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        );
-      })}
-    </div>
+    <HoldingsView
+      label="Your stocks"
+      title={holdingsCount(list.map((p) => p.investment.type))}
+      total
+      groups={groups.map((g) => ({
+        ...g,
+        rows: rows
+          .filter((r) => r.term === g.id)
+          .map(({ p, since }) => ({
+            p,
+            note: since ? `since ${formatDate(since, "medium")}${g.id === "short" ? ` · long term in ${daysToLongTerm(since, today)} days` : ""}` : undefined,
+          })),
+      }))}
+    />
   );
 }
 
@@ -581,56 +556,28 @@ function Holdings() {
 
 function Funds() {
   const { positions, ctx } = useFinance();
-  const router = useRouter();
   const list = [...positions.investments.values()].filter((p) => !p.investment.archived && p.investment.type === "mutual_fund").sort((a, b) => b.valueBase - a.valueBase);
   if (!list.length)
     return <EmptyState icon={Wallet} title="No mutual funds yet" body="Funds you hold show here with today's NAV, your SIP and your profit." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => useUI.getState().openEditor("investment", undefined, { type: "mutual_fund" })}>Add a fund</Button>} />;
   const inv = list.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
   const val = list.reduce((s, p) => s + p.valueBase, 0);
   const sip = list.reduce((s, p) => s + (p.investment.sip_active ? p.investment.sip_amount : 0), 0);
-  const open = (id: string) => router.push(`/my-money/holding?id=${id}`);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">
-        <Mini label="Invested" value={formatMoney(inv, ctx)} />
-        <Mini label="Current" value={formatMoney(val, ctx)} />
-        <Mini label={val - inv >= 0 ? "Profit" : "Loss"} value={formatMoney(val - inv, ctx, { sign: true })} tone={plc(val - inv)} note={inv > 0 ? formatPct(((val - inv) / inv) * 100) : undefined} />
-        <Mini label="SIPs a month" value={formatMoney(sip, ctx)} />
-      </div>
-      <section aria-label="Your funds" className="no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
-        {list.map((p, i) => (
-          <div key={p.investment.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
-            <HoldingTile id={p.investment.id} index={i} onClick={() => open(p.investment.id)} />
-          </div>
-        ))}
-      </section>
-      <Card title="All funds" sub="NAVs update from AMFI when you open the app.">
-        <ul className="-mx-2 flex flex-col">
-          {list.map((p) => {
-            const i = p.investment;
-            const cost = p.units ? p.invested / p.units : null;
-            return (
-              <li key={i.id}>
-                <button type="button" onClick={() => open(i.id)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-surface-2">
-                  <EntityIcon kind="fund" name={i.name} />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14.5px] font-medium">{i.name}</span>
-                    <span className="num block truncate text-[12px] text-ink-3">
-                      {p.units != null ? `${p.units.toLocaleString("en-IN", { maximumFractionDigits: 3 })} units` : ""}
-                      {cost != null && p.price != null ? ` · ${formatMoney(cost, ctx, { decimals: true })} → ${formatMoney(p.price, ctx, { decimals: true })}` : ""}
-                      {i.sip_active && i.sip_amount > 0 ? ` · SIP ${formatMoney(i.sip_amount, ctx)}` : ""}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right">
-                    <span className="num block text-[14.5px] font-semibold">{formatMoney(p.value, ctx)}</span>
-                    <span className={cn("num block text-[11.5px]", plc(p.gain))}>{formatMoney(p.gain, ctx, { sign: true })} ({p.gainPct >= 0 ? "+" : ""}{formatPct(p.gainPct)})</span>
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
+      <SummaryStrip
+        items={[
+          { label: "Invested", value: <Money value={inv} /> },
+          { label: "Current", value: <Money value={val} /> },
+          { label: val - inv >= 0 ? "Profit" : "Loss", value: <Money value={val - inv} sign />, tone: plc(val - inv), note: inv > 0 ? formatPct(((val - inv) / inv) * 100) : undefined },
+          { label: "SIPs a month", value: <Money value={sip} /> },
+        ]}
+      />
+      <HoldingsView
+        label="Your funds"
+        title={holdingsCount(list.map((p) => p.investment.type))}
+        groups={[{ id: "funds", rows: list.map((p) => ({ p, note: p.investment.sip_active && p.investment.sip_amount > 0 ? `SIP ${formatMoney(p.investment.sip_amount, ctx)}` : undefined })) }]}
+      />
+      <p className="text-[12px] text-ink-3">Fund prices update from AMFI when you open the app.</p>
     </div>
   );
 }
@@ -653,12 +600,14 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
   const quick = async (i: IpoApplication, patch: Partial<IpoApplication>) => useStore.getState().patch("ipo_applications", i.id, patch);
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Mini label="Applied" value={String(st.applied)} note={st.pending.length ? `${st.pending.length} waiting for allotment` : undefined} />
-        <Mini label="Allotment rate" value={formatPct(st.allotmentRate * 100, 0)} note={`${st.allotted} of ${st.decided} decided`} />
-        <Mini label="Gains" value={formatMoney(st.gains, ctx, { sign: true })} tone={plc(st.gains)} note={`${formatMoney(st.booked, ctx, { sign: true })} booked`} />
-        <Mini label="Money blocked" value={formatMoney(st.blocked, ctx)} note="Released if not allotted" />
-      </div>
+      <SummaryStrip
+        items={[
+          { label: "Applied", value: String(st.applied), note: st.pending.length ? `${st.pending.length} waiting for allotment` : undefined },
+          { label: "Allotment rate", value: formatPct(st.allotmentRate * 100, 0), note: `${st.allotted} of ${st.decided} decided` },
+          { label: "Gains", value: <Money value={st.gains} sign />, tone: plc(st.gains), note: `${formatMoney(st.booked, ctx, { sign: true })} booked` },
+          { label: "Money blocked", value: <Money value={st.blocked} />, note: "Released if not allotted" },
+        ]}
+      />
       <ul className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         {sorted.map((i, k) => {
           const step = stepOf(i);
@@ -727,7 +676,7 @@ function TrainingTile() {
   const t = useTraining();
   const started = t.data.attempts.length > 0 || t.data.lessons.length > 0;
   return (
-    <Link href={TRAINING_PATH} className="lift group mb-4 flex items-center gap-3 rounded-2xl bg-inverse p-3 text-on-inverse sm:gap-4 sm:p-4">
+    <Link href={TRAINING_PATH} className="lift group flex items-center gap-3 rounded-2xl bg-inverse p-3 text-on-inverse sm:gap-4 sm:p-4">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-white/10 sm:h-12 sm:w-12">
         <ChartCandlestick className="h-6 w-6 text-warn sm:h-7 sm:w-7" aria-hidden />
       </span>
@@ -745,7 +694,7 @@ function TrainingTile() {
 /** Paper Trading: practise with virtual money against real market prices. */
 function PaperTile() {
   return (
-    <Link href="/trading/paper" className="lift group mb-3 flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 sm:gap-4 sm:p-4">
+    <Link href="/trading/paper" className="lift group flex items-center gap-3 rounded-2xl border border-line bg-surface p-3 sm:gap-4 sm:p-4">
       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-ok/15 sm:h-12 sm:w-12">
         <TrendingUp className="h-6 w-6 text-ok sm:h-7 sm:w-7" aria-hidden />
       </span>
@@ -761,7 +710,6 @@ function PaperTile() {
 /** Overview with no trades in the journal: what you hold right now (stocks, ETFs and funds), at today's prices. */
 function HoldingsNow({ onAdd, onImport }: { onAdd: () => void; onImport: () => void }) {
   const { positions, ctx } = useFinance();
-  const router = useRouter();
   const list = [...positions.investments.values()]
     .filter((p) => !p.investment.archived && ["stock", "etf", "mutual_fund"].includes(p.investment.type))
     .sort((a, b) => b.valueBase - a.valueBase);
@@ -783,44 +731,21 @@ function HoldingsNow({ onAdd, onImport }: { onAdd: () => void; onImport: () => v
   const val = list.reduce((s, p) => s + p.valueBase, 0);
   return (
     <div className="flex flex-col gap-4">
-      <Card
-        title="What you hold now"
-        sub={`${holdingsCount(list.map((p) => p.investment.type))} · at today's prices`}
-        action={
-          <span className="text-right">
-            <span className="num block text-[15px] font-semibold">{formatMoney(val, ctx)}</span>
-            <span className={cn("num block text-[12px]", plc(val - inv))}>{formatMoney(val - inv, ctx, { sign: true })}{inv > 0 ? ` (${val >= inv ? "+" : ""}${formatPct(((val - inv) / inv) * 100)})` : ""}</span>
-          </span>
-        }
-      >
-        <ul className="-mx-2 flex flex-col">
-          {list.map((p) => (
-            <li key={p.investment.id}>
-              <button type="button" onClick={() => router.push(`/my-money/holding?id=${p.investment.id}`)} className="flex w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-surface-2">
-                <EntityIcon kind={p.investment.type === "mutual_fund" ? "fund" : "stock"} name={p.investment.name} />
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14.5px] font-medium">{p.investment.name}</span>
-                  <span className="num block truncate text-[12px] text-ink-3">
-                    <span className="mr-1.5 rounded bg-surface-3 px-1.5 py-px text-[10.5px] font-medium uppercase tracking-wide text-ink-2">{TYPE_TAG[p.investment.type] ?? "Holding"}</span>
-                    {p.units != null ? `${p.units.toLocaleString("en-IN", { maximumFractionDigits: 3 })} ${p.investment.type === "mutual_fund" ? "units" : "shares"}` : ""}
-                    {p.price != null ? ` · ${formatMoney(p.price, ctx, { decimals: true })}` : ""}
-                  </span>
-                </span>
-                <span className="shrink-0 text-right">
-                  <span className="num block text-[14.5px] font-semibold">{formatMoney(p.value, ctx)}</span>
-                  <span className={cn("num block text-[11.5px]", plc(p.gain))}>{formatMoney(p.gain, ctx, { sign: true })}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <section>
+        <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 className="text-[15px] font-semibold">
+            What you hold now <span className="ml-1 text-[12px] font-normal text-ink-3">{holdingsCount(list.map((p) => p.investment.type))}</span>
+          </h2>
+          <p className="num text-[15px] font-semibold">
+            <Money value={val} /> <span className={cn("text-[12px] font-normal", plc(val - inv))}><Money value={val - inv} sign />{inv > 0 ? ` (${val >= inv ? "+" : ""}${formatPct(((val - inv) / inv) * 100)})` : ""}</span>
+          </p>
+        </div>
+        <HoldingList label="What you hold now" showType groups={[{ id: "all", rows: list.map((p) => ({ p })) }]} />
+      </section>
       {empty}
     </div>
   );
 }
-
-const TYPE_TAG: Record<string, string> = { stock: "Stock", etf: "ETF", mutual_fund: "Mutual fund" };
 
 /** "3 stocks · 1 mutual fund". */
 function holdingsCount(types: string[]): string {
