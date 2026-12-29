@@ -15,6 +15,7 @@ import { enableAlarmPush, pushSupported } from "@/lib/push";
 import { useStore } from "@/lib/store";
 import { IPO_STATUS_LABEL, ipoApplied } from "@/lib/trading";
 import type { IpoApplication } from "@/lib/types";
+import { Money } from "../money";
 import { Button } from "../ui/button";
 import { AmountInput, Field, NumberInput, Select, Switch } from "../ui/form";
 import { EmptyState } from "../ui/misc";
@@ -644,7 +645,8 @@ function Yours({ ipo, app, stage, onAdd, onEdit }: { ipo: LiveIpo; app: IpoAppli
   return (
     <Box title="You applied" yours>
       <p className="num -mt-2 text-[13.5px] text-ink-2">
-        {[IPO_STATUS_LABEL[app.status], `${app.lots} lot${app.lots === 1 ? "" : "s"}`, formatMoney(ipoApplied(app), ctx), app.allotted_shares > 0 && `${app.allotted_shares.toLocaleString("en-IN")} shares received`, app.apply_date && formatDate(app.apply_date, "short")].filter(Boolean).join(" · ")}
+        {IPO_STATUS_LABEL[app.status]} · {app.lots} lot{app.lots === 1 ? "" : "s"} · <Money value={ipoApplied(app)} />
+        {[app.allotted_shares > 0 && `${app.allotted_shares.toLocaleString("en-IN")} shares received`, app.apply_date && formatDate(app.apply_date, "short")].filter(Boolean).map((x) => ` · ${x}`).join("")}
       </p>
       {waiting && <p className="mt-3 text-[13px] text-warn">Allotment was due {formatDate(ipo.allotmentDate, "medium")}. Check with the registrar, then update your status.</p>}
       <div className="mt-4 flex flex-wrap gap-2">

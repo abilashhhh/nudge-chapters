@@ -718,7 +718,8 @@ function stepOf(i: IpoApplication): number {
 }
 
 function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: IpoApplication) => void; onAdd: () => void }) {
-  const { ctx } = useFinance();
+  const { ctx, ds } = useFinance();
+  const hidden = !!ds.profile.preferences?.maskValues;
   const choice = useView("My IPOs", { fallback: "cards" });
   if (!list.length)
     return <EmptyState icon={Rocket} title="No IPOs yet" body="Add the IPOs you apply for to track allotment, listing gains and what you booked." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={onAdd}>Add an IPO</Button>} />;
@@ -731,7 +732,7 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
         items={[
           { label: "Applied", value: String(st.applied), note: st.pending.length ? `${st.pending.length} waiting for allotment` : undefined },
           { label: "Allotment rate", value: formatPct(st.allotmentRate * 100, 0), note: `${st.allotted} of ${st.decided} decided` },
-          { label: "Gains", value: <Money value={st.gains} sign />, tone: plc(st.gains), note: `${formatMoney(st.booked, ctx, { sign: true })} booked` },
+          { label: "Gains", value: <Money value={st.gains} sign />, tone: plc(st.gains), note: <><Money value={st.booked} sign /> booked</> },
           { label: "Money blocked", value: <Money value={st.blocked} />, note: "Released if not allotted" },
         ]}
       />
@@ -744,7 +745,7 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
             const gain = ipoGain(i);
             const lp = ipoListingPct(i);
             const StatusIcon = failed ? CircleX : i.status === "applied" ? Clock : CircleCheck;
-            const applied = formatMoney(ipoApplied(i), ctx);
+            const applied = <Money key="a" value={ipoApplied(i)} />;
             return (
               <div key={i.id} className="flex h-full flex-col gap-2">
                 <div className="flex-1">
@@ -775,9 +776,9 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
                         </span>
                       </span>
                     }
-                    left={gain != null ? [`${gain > 0 ? "Profit" : gain < 0 ? "Loss" : "No change"}${i.status === "sold" ? ", booked" : ""}`, formatMoney(gain, ctx, { sign: true })] : ["Applied for", applied]}
+                    left={gain != null ? [`${gain > 0 ? "Profit" : gain < 0 ? "Loss" : "No change"}${i.status === "sold" ? ", booked" : ""}`, <Money key="g" value={gain} sign />] : ["Applied for", applied]}
                     right={i.listing_price != null ? ["Listed at", formatMoney(i.listing_price, ctx, { decimals: true })] : gain != null ? ["Applied for", applied] : ["Price", formatMoney(i.price, ctx)]}
-                    ariaLabel={`${i.name}, ${IPO_STATUS_LABEL[i.status]}, applied for ${applied}`}
+                    ariaLabel={`${i.name}, ${IPO_STATUS_LABEL[i.status]}${hidden ? "" : `, applied for ${formatMoney(ipoApplied(i), ctx)}`}`}
                     onClick={() => onOpen(i)}
                     index={Math.min(k, 8)}
                   />
@@ -807,7 +808,7 @@ function Ipos({ list, onOpen, onAdd }: { list: IpoApplication[]; onOpen: (i: Ipo
             { key: "d", header: "Applied", align: "right", wide: true, cell: (i) => formatDate(i.apply_date, "short") },
             { key: "a", header: "Amount", align: "right", total: (l) => <Money value={l.reduce((s, i) => s + ipoApplied(i), 0)} />, cell: (i) => <Money value={ipoApplied(i)} /> },
             { key: "l", header: "Listed at", align: "right", wide: true, tableOnly: true, cell: (i) => (i.listing_price != null ? formatMoney(i.listing_price, ctx, { decimals: true }) : "–") },
-            { key: "g", header: "Profit / loss", align: "right", main: true, total: (l) => { const g = l.reduce((s, i) => s + (ipoGain(i) ?? 0), 0); return <span className={plc(g)}>{formatMoney(g, ctx, { sign: true })}</span>; }, cell: (i) => { const g = ipoGain(i); return g == null ? "–" : <span className={cn("font-semibold", plc(g))}>{formatMoney(g, ctx, { sign: true })}</span>; } },
+            { key: "g", header: "Profit / loss", align: "right", main: true, total: (l) => <Money value={l.reduce((s, i) => s + (ipoGain(i) ?? 0), 0)} sign tone="pl" />, cell: (i) => { const g = ipoGain(i); return g == null ? "–" : <Money value={g} sign tone="pl" className="font-semibold" />; } },
           ]}
         />
       ))}
