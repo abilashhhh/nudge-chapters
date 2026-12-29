@@ -56,7 +56,7 @@ export function MenuScreen() {
     },
   ];
 
-  const cls = "group flex min-h-24 flex-col justify-between gap-3 rounded-2xl border border-line bg-surface p-4 text-left transition-all hover:-translate-y-0.5 hover:border-line-strong";
+  const cls = "group flex items-center gap-3 rounded-2xl border border-line bg-surface px-4 py-3 sm:min-h-24 sm:flex-col sm:items-stretch sm:justify-between sm:p-4 text-left transition-all hover:-translate-y-0.5 hover:border-line-strong";
   return (
     <>
       <V2PageHeader title="Menu" />
@@ -64,14 +64,14 @@ export function MenuScreen() {
         {groups.map((g) => (
           <section key={g.title} aria-label={g.title}>
             <h2 className="mb-2 text-[12px] font-medium uppercase tracking-wide text-ink-3">{g.title}</h2>
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3 lg:grid-cols-4">
               {g.tiles.map((t) => {
                 const body = (
                   <>
-                    <t.icon className="h-5 w-5 text-brand" aria-hidden />
-                    <span>
+                    <t.icon className="h-5 w-5 shrink-0 text-brand" aria-hidden />
+                    <span className="min-w-0">
                       <span className="block text-[15px] font-semibold leading-tight">{t.label}</span>
-                      <span className="mt-0.5 block text-[12.5px] text-ink-3">{t.hint}</span>
+                      <span className="mt-0.5 block text-[12.5px] text-ink-3 max-sm:truncate">{t.hint}</span>
                     </span>
                   </>
                 );

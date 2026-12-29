@@ -69,13 +69,13 @@ export function MarketTab({ open, readOnly }: { open: (symbol: string) => void; 
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-4 sm:px-0">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         {INDICES.map((i) => {
           const x = quotes[i.symbol];
           return (
-            <div key={i.symbol} className="min-w-[44%] shrink-0 rounded-2xl border border-line bg-surface p-3 sm:min-w-0">
-              <p className="truncate text-[12px] text-ink-3">{i.name}</p>
-              <p className="num text-[17px] font-semibold">{x ? price(x.price) : "–"}</p>
+            <div key={i.symbol} className="flex min-w-0 items-baseline gap-x-3 rounded-2xl border border-line bg-surface px-3 py-2.5 sm:block sm:p-3">
+              <p className="min-w-0 flex-1 truncate text-[13px] text-ink-2 sm:text-[12px] sm:text-ink-3">{i.name}</p>
+              <p className="num text-[15px] font-semibold sm:text-[17px]">{x ? price(x.price) : "–"}</p>
               <p className={cn("num text-[12px]", plTone(x?.change))}>{x ? `${x.change >= 0 ? "+" : "−"}${price(Math.abs(x.change))} (${pct(x.changePct)})` : "Loading…"}</p>
             </div>
           );
@@ -129,7 +129,7 @@ export function MarketTab({ open, readOnly }: { open: (symbol: string) => void; 
 
       <Box
         title="Large caps"
-        sub="Big, actively traded NSE companies. Prices from the market feed."
+        sub={<span className="max-sm:hidden">Big, actively traded NSE companies. Prices from the market feed.</span>}
         action={<Segmented size="sm" value={sort} onChange={setSort} options={[{ id: "change", label: "Movers" }, { id: "gainers", label: "Gainers" }, { id: "losers", label: "Losers" }, { id: "volume", label: "Most traded" }, { id: "name", label: "A–Z" }]} />}
       >
         <div className="no-scrollbar -mx-4 mb-2 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">

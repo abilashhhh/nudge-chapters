@@ -100,11 +100,11 @@ export function Fresh({ q, className }: { q?: Quote; className?: string }) {
   );
 }
 
-export function Box({ title, sub, action, children, className }: { title?: string; sub?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+export function Box({ title, sub, action, children, className }: { title?: string; sub?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("rounded-2xl border border-line bg-surface p-4", className)}>
       {(title || action) && (
-        <div className="mb-3 flex items-start justify-between gap-2">
+        <div className="mb-3 flex flex-wrap items-start justify-between gap-2 sm:flex-nowrap">
           <div className="min-w-0">
             {title && <h2 className="text-[15px] font-semibold">{title}</h2>}
             {sub && <p className="text-[12px] text-ink-3">{sub}</p>}
