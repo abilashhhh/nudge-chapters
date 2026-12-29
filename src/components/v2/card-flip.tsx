@@ -19,10 +19,13 @@ export interface BillAhead {
   open: FinEvent[];
 }
 
-/** Each card's bill this month and the 11 after (the same figures as To Pay → Credit cards). */
-export function useCardBillsAhead(): Map<string, BillAhead[]> {
+/** Each card's bill this month and the 11 after, plus `include` if it's another month (the same figures as To Pay → Credit cards). */
+export function useCardBillsAhead(include?: string): Map<string, BillAhead[]> {
   const { ds, positions, today } = useFinance();
-  const months = useMemo(() => monthRange(startOfMonth(today), 12), [today]);
+  const months = useMemo(() => {
+    const base = monthRange(startOfMonth(today), 12);
+    return !include || base.includes(include) ? base : [...base, include].sort();
+  }, [today, include]);
   const events = useRangeEvents(months);
   return useMemo(() => {
     const grid = cardGrid(ds, positions, events, months, today, { separate: true });

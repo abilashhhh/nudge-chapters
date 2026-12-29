@@ -65,12 +65,17 @@ function usePhone(): boolean {
   return phone;
 }
 
-/** Months shown: the current month + the next 3 / 6 / 12, shifted by Earlier / Later. */
-export function useGridMonths(): string[] {
+/**
+ * Months shown: the current month + the next 3 / 6 / 12, shifted by Earlier / Later. One month at a time (the
+ * list view) also covers `include`, the month picked at the top of the screen.
+ */
+export function useGridMonths(include?: string): string[] {
   const { today } = useFinance();
   const { offset } = useGridRange();
   const ahead: Ahead = useStore((s) => s.ds?.profile.preferences?.gridAhead) ?? 6;
-  return monthRange(addMonths(startOfMonth(today), offset), ahead + 1);
+  const { view } = useGridPrefs(usePhone());
+  const base = monthRange(addMonths(startOfMonth(today), offset), ahead + 1);
+  return !include || view !== "list" || base.includes(include) ? base : [...base, include].sort();
 }
 
 /** Open what's behind a cell. Returns false when there's nothing to open (paid before you started tracking). */
@@ -165,11 +170,13 @@ export interface MonthGridProps {
   empty?: ReactNode;
   /** Rows are money coming in (income, repayments): wording changes from "paid" to "received". */
   incoming?: boolean;
+  /** The month picked at the top of the screen: the list shows it (without its own month buttons), the table marks it. */
+  month?: string;
   /** A short line under the table (rules that keep totals honest). */
   footnote?: ReactNode;
 }
 
-export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, footnote }: MonthGridProps) {
+export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "Grand total", onRow, onGroup, groupDetails, groupAdd, monthAdd, bottomAdd, exportName, empty, incoming, month, footnote }: MonthGridProps) {
   const { today, ctx } = useFinance();
   const range = useGridRange();
   const phone = usePhone();
@@ -179,6 +186,8 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
   const [open, setOpen] = useState<Record<string, boolean>>({});
   const [peek, setPeek] = useState<{ g: GridGroup; m: string } | null>(null);
   const months = data.months;
+  // The column to mark: the month picked at the top, else this month.
+  const mark = month && months.includes(month) ? month : cur;
   const open1 = (c: GridCell | undefined, g: GridGroup, m: string) => {
     if (!openCell(c)) setPeek({ g, m });
   };
@@ -219,7 +228,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
 
   const controls = (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <div className="flex items-center rounded-xl border border-line bg-surface">
+      {!(month && view === "list") && <div className="flex items-center rounded-xl border border-line bg-surface">
         <button type="button" aria-label="Earlier months" onClick={() => range.setOffset(range.offset - 3)} className="inline-flex h-9 items-center gap-1 rounded-l-xl px-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-3">
           <ChevronLeft className="h-4 w-4" aria-hidden /> <span className="hidden sm:inline">Earlier</span>
         </button>
@@ -231,7 +240,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
         <button type="button" aria-label="Later months" onClick={() => range.setOffset(range.offset + 3)} className="inline-flex h-9 items-center gap-1 rounded-r-xl px-2.5 text-[13px] font-medium text-ink-2 hover:bg-surface-3">
           <span className="hidden sm:inline">Later</span> <ChevronRight className="h-4 w-4" aria-hidden />
         </button>
-      </div>
+      </div>}
       {view === "table" && (
         <ChipGroup
           label="How many months"
@@ -304,14 +313,14 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
   if (view === "list") {
     // Opens on the first month that still has something to pay (this month, or next once this one is all paid).
     const firstOpen = months.find((m) => m >= cur && monthOpen(data, m));
-    const lm = range.listMonth && months.includes(range.listMonth) ? range.listMonth : firstOpen ?? (months.includes(cur) ? cur : months[0]);
+    const lm = month && months.includes(month) ? month : range.listMonth && months.includes(range.listMonth) ? range.listMonth : firstOpen ?? (months.includes(cur) ? cur : months[0]);
     // Still to pay this month first, then paid (earliest due / biggest first).
     const withAmount = orderForMonth(data.groups.filter((g) => g.total.cells[lm] && Math.abs(g.total.cells[lm].amount) > 0.005), lm);
     const nothing = data.groups.filter((g) => !withAmount.includes(g));
     return (
       <div>
         {controls}
-        <div className="relative no-scrollbar -mx-4 mb-3 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="radiogroup" aria-label="Month">
+        {!month && <div className="relative no-scrollbar -mx-4 mb-3 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="radiogroup" aria-label="Month">
           {months.map((m) => (
             <button
               key={m}
@@ -326,7 +335,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
               {m === cur ? " · now" : ""}
             </button>
           ))}
-        </div>
+        </div>}
         {data.groups.length > 1 && (
           <div className="mb-3 flex items-center justify-between rounded-2xl bg-inverse px-4 py-3 text-on-inverse">
             <span className="text-[14px] font-semibold">
@@ -453,7 +462,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                 </th>
               )}
               {months.map((m) => (
-                <th key={m} scope="col" className={cn("min-w-[5rem] whitespace-nowrap px-2 py-2.5 text-right font-medium sm:min-w-[6.5rem] sm:px-3", m === cur && "bg-surface-2 font-bold text-ink")}>
+                <th key={m} scope="col" className={cn("min-w-[5rem] whitespace-nowrap px-2 py-2.5 text-right font-medium sm:min-w-[6.5rem] sm:px-3", m === mark && "bg-surface-2 font-bold text-ink")}>
                   {monthPaid(data, m) && <Check className="mr-1 inline h-3.5 w-3.5 text-ok" aria-label="All paid" />}
                   {monthLabel(m)}
                 </th>
@@ -494,7 +503,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                     </th>
                     {showFor && <td className="hidden px-3 py-2 font-semibold text-ink-2 sm:table-cell">{g.total.label}</td>}
                     {months.map((m) => (
-                      <Cell key={m} cell={g.total.cells[m]} current={m === cur} bold onOpen={() => setPeek({ g, m })} onAdd={monthAdd && (() => monthAdd.run(g, m))} addLabel={monthAdd?.label(m)} />
+                      <Cell key={m} cell={g.total.cells[m]} current={m === mark} bold onOpen={() => setPeek({ g, m })} onAdd={monthAdd && (() => monthAdd.run(g, m))} addLabel={monthAdd?.label(m)} />
                     ))}
                     <TotalCell cells={g.total.cells} months={months} bold />
                   </tr>
@@ -522,7 +531,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                       </th>
                       {showFor && <td className="hidden truncate px-3 py-2 text-ink-2 sm:table-cell">{r.note || "–"}</td>}
                       {months.map((m) => (
-                        <Cell key={m} cell={r.cells[m]} current={m === cur} onOpen={() => open1(r.cells[m], g, m)} />
+                        <Cell key={m} cell={r.cells[m]} current={m === mark} onOpen={() => open1(r.cells[m], g, m)} />
                       ))}
                       <TotalCell cells={r.cells} months={months} />
                     </tr>
@@ -549,7 +558,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                 </th>
                 {showFor && <td className="hidden sm:table-cell" />}
                 {months.map((m) => (
-                  <td key={m} className={cn("px-2 py-2.5 text-right sm:px-3", m === cur && "bg-surface-2")}>
+                  <td key={m} className={cn("px-2 py-2.5 text-right sm:px-3", m === mark && "bg-surface-2")}>
                     {data.grand[m] ? <Money value={data.grand[m].amount} decimals projected={data.grand[m].estimated} className="text-[12.5px] font-bold sm:text-[13.5px]" /> : <span className="text-ink-3">–</span>}
                   </td>
                 ))}

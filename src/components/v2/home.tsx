@@ -1,11 +1,11 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Lightbulb, TrendingDown, TrendingUp, X } from "lucide-react";
+import { Lightbulb, TrendingDown, TrendingUp, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { addDays, addMonths, endOfMonth, formatDate, formatMonthLong, monthKey, startOfMonth } from "@/lib/dates";
+import { addDays, endOfMonth, formatDate, formatMonthLong, monthKey, startOfMonth } from "@/lib/dates";
 import { buildEvents, isPending } from "@/lib/engine/events";
 import { computePositions } from "@/lib/engine/ledger";
 import { project } from "@/lib/engine/projection";
@@ -17,7 +17,8 @@ import { useUI } from "@/lib/ui";
 import { hrefForV2 } from "@/lib/v2/routes";
 import { useExplain } from "../explain";
 import { Money } from "../money";
-import { useMonth, useSelectedMonth } from "../ui/month-picker";
+import { useSelectedMonth } from "../ui/month-picker";
+import { DueMonths } from "./due-months";
 import { MoneyInOut } from "./money-in-out";
 import { SmsBanner } from "./sms";
 import { greeting } from "./ui";
@@ -61,7 +62,6 @@ export function V2Home() {
   const { ds, today, positions: nowPositions, nudges, ctx, assumptions } = f;
   const month = useMonthMetrics();
   const sel = useSelectedMonth(today);
-  const setMonth = useMonth((s) => s.set);
   const explain = useExplain((s) => s.show);
   const updatePrefs = useStore((s) => s.updatePrefs);
   const router = useRouter();
@@ -71,10 +71,6 @@ export function V2Home() {
   }, []);
 
   const cur = startOfMonth(today);
-  const go = (n: number) => {
-    const next = addMonths(sel, n);
-    setMonth(next === cur ? null : next);
-  };
   const name = ds.profile.name?.split(" ")[0];
   const period: "past" | "current" | "future" = sel < cur ? "past" : sel > cur ? "future" : "current";
   const selEnd = endOfMonth(sel);
@@ -131,17 +127,7 @@ export function V2Home() {
             {name ? `, ${name}` : ""}
           </h1>
         </div>
-        <div className="flex items-center rounded-xl border border-line bg-surface">
-          <button type="button" aria-label="Previous month" onClick={() => go(-1)} className="inline-flex h-10 w-10 items-center justify-center rounded-l-xl text-ink-2 hover:bg-surface-3">
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button type="button" onClick={() => setMonth(null)} className="min-w-[8.5rem] px-1 text-center text-[14px] font-semibold" aria-live="polite" title="Back to this month">
-            {formatMonthLong(monthKey(sel))}
-          </button>
-          <button type="button" aria-label="Next month" onClick={() => go(1)} className="inline-flex h-10 w-10 items-center justify-center rounded-r-xl text-ink-2 hover:bg-surface-3">
-            <ChevronRight className="h-4 w-4" />
-          </button>
-        </div>
+        <DueMonths sel={sel} />
       </div>
 
       <SmsBanner />

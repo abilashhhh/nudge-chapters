@@ -1,26 +1,28 @@
 "use client";
 
-import { Check, ChevronRight, CreditCard, Landmark, PiggyBank, Receipt } from "lucide-react";
-import { cardToPay, useCardBillsAhead } from "./card-flip";
+import { ChevronRight, CreditCard, Landmark, PiggyBank, Receipt } from "lucide-react";
+import { useCardBillsAhead } from "./card-flip";
 import { CardVisual } from "./card-visual";
 import { EntityIcon } from "./entity-icon";
 import { UpcomingPayments } from "./upcoming";
 import { CardActions, cardDatesLabel } from "./card-actions";
+import { DueMonths, hasEstimate, useDueMonth } from "./due-months";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { cn } from "@/lib/cn";
-import { formatDate, monthKey, startOfMonth } from "@/lib/dates";
+import { formatDate, formatMonth, monthKey } from "@/lib/dates";
 import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
-import { billGrid, cardGrid, chitSipGrid, loanGrid, monthRange, orderForMonth, sumCells, type GridGroup } from "@/lib/v2/grids";
+import { billGrid, cardGrid, chitSipGrid, loanGrid, orderForMonth, type GridGroup } from "@/lib/v2/grids";
+import { cardForMonth, leftInMonth } from "@/lib/v2/due-month";
 import { Money } from "../money";
 import { Button } from "../ui/button";
 import { EmptyState, Segmented, Tabs } from "../ui/misc";
 import { LoanPlanSheet } from "./loan-sheet";
-import { GroupIcon, MonthGrid, monthLabel, monthPaid, openCell, useGridMonths } from "./month-grid";
+import { GroupIcon, MonthGrid, openCell, useGridMonths } from "./month-grid";
 import { AMOUNT_CLS, StatTile, StatusText, useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
 
@@ -29,14 +31,19 @@ type Tab = (typeof TABS)[number];
 
 export function ToPayScreen() {
   const [tab, setTab] = useTab(TABS, "cards");
-  const { month, ds, positions } = useFinance();
+  const { month: now, ds, positions } = useFinance();
+  // Everything below follows the month at the top: this month, or next once this one is all paid.
+  const { sel, month } = useDueMonth();
+  const key = monthKey(sel);
+  const mon = formatMonth(key, false);
   return (
     <>
       <V2PageHeader title="To Pay" />
+      <DueMonths sel={sel} className="mb-3" />
       <div className="mb-5 grid grid-cols-3 gap-2 sm:gap-3">
-        <StatTile label="Still to pay" value={month.unpaidAmount} note={`${month.unpaid.length} this month`} />
-        <StatTile label="Late" value={month.overdueAmount} tone="danger" note={month.overdue.length ? `${month.overdue.length} late` : "Nothing late"} />
-        <StatTile label="Paid this month" value={month.committedPaid} />
+        <StatTile label="Still to pay" value={month.unpaidAmount} projected={hasEstimate(month)} note={`${month.unpaid.length} in ${mon}`} />
+        <StatTile label="Late" value={now.overdueAmount} tone="danger" note={now.overdue.length ? `${now.overdue.length} late` : "Nothing late"} />
+        <StatTile label={`Paid in ${mon}`} value={month.committedPaid} />
       </div>
       <Tabs<Tab>
         className="mb-4"
@@ -50,30 +57,30 @@ export function ToPayScreen() {
           { id: "loans", label: "Loans & borrowed", count: ds.loans.filter((l) => !l.card_id && l.status === "active").length + ds.lendings.filter((l) => l.direction === "borrowed" && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5).length },
         ]}
       />
-      {tab === "all" && <AllToPay goTab={setTab} />}
-      {tab === "cards" && <Cards />}
-      {tab === "bills" && <Bills />}
-      {tab === "chits" && <ChitsSips />}
-      {tab === "loans" && <Loans />}
+      {tab === "all" && <AllToPay m={key} goTab={setTab} />}
+      {tab === "cards" && <Cards m={key} />}
+      {tab === "bills" && <Bills m={key} />}
+      {tab === "chits" && <ChitsSips m={key} />}
+      {tab === "loans" && <Loans m={key} />}
     </>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-function Cards() {
+function Cards({ m }: { m: string }) {
   const { ds, positions, today, ctx } = useFinance();
-  const months = useGridMonths();
+  const months = useGridMonths(m);
   const events = useRangeEvents(months);
   const grid = useMemo(() => cardGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const ui = useUI.getState();
   const router = useRouter();
-  const ahead = useCardBillsAhead();
-  // Biggest amount due first (the next bill still to pay), then cards with nothing due; tracked-separately last.
+  const ahead = useCardBillsAhead(m);
+  // Biggest amount due in the month first, then those with a later bill, then cards with nothing due; tracked-separately last.
   const dueOf = (id: string) => (ahead.get(id) ?? []).find((x) => x.status !== "none" && x.status !== "skipped" && x.status !== "paid")?.amount ?? 0;
   const cards = ds.credit_cards
     .filter((c) => !c.archived)
-    .sort((a, b) => Number(!!a.track_separately) - Number(!!b.track_separately) || dueOf(b.id) - dueOf(a.id) || a.name.localeCompare(b.name));
+    .sort((a, b) => Number(!!a.track_separately) - Number(!!b.track_separately) || leftInMonth(ahead.get(b.id) ?? [], m) - leftInMonth(ahead.get(a.id) ?? [], m) || dueOf(b.id) - dueOf(a.id) || a.name.localeCompare(b.name));
   // The month table in the same order as the cards.
   const order = new Map(cards.map((c, i) => [c.id, i]));
   const data = useMemo(() => ({ ...grid, groups: [...grid.groups].sort((x, y) => (order.get(x.ref?.id ?? "") ?? 999) - (order.get(y.ref?.id ?? "") ?? 999)) }), [grid, cards.map((c) => c.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +100,7 @@ function Cards() {
               index={i}
               used={positions.cards.get(c.id)?.utilization}
               usedLabel={c.track_separately ? "Tracked separately · not counted" : shared(c)}
-              toPay={cardToPay(ahead.get(c.id) ?? [], (n) => formatMoney(n, ctx, { decimals: true }))}
+              toPay={cardForMonth(ahead.get(c.id) ?? [], `${m}-01`, (n) => formatMoney(n, ctx, { decimals: true }))}
               onClick={() => router.push(`/to-pay/card?id=${c.id}`)}
             />
           </div>
@@ -102,6 +109,7 @@ function Cards() {
     )}
     <MonthGrid
       data={data}
+      month={m}
       nameHeader="Credit card"
       forHeader="For"
       grandLabel="All cards"
@@ -122,18 +130,19 @@ function Cards() {
 }
 
 /** Rent, electricity, subscriptions… — what's coming up, then each bill month by month. */
-function Bills() {
+function Bills({ m }: { m: string }) {
   const { ds, today } = useFinance();
-  const months = useGridMonths();
+  const months = useGridMonths(m);
   const events = useRangeEvents(months);
   const data = useMemo(() => billGrid(ds, events, months, today), [ds, events, months, today]);
   const ui = useUI.getState();
   const bill = (e: { kind: string; flow: string; cardId?: string | null; source: string }) => e.kind === "expense" && e.flow === "out" && !e.cardId && (e.source === "rule" || e.source === "task");
   return (
     <div className="flex flex-col gap-4">
-      <UpcomingPayments only={bill} title="Bills" seeAll={false} />
+      <UpcomingPayments single month={`${m}-01`} only={bill} title="Bills" seeAll={false} />
       <MonthGrid
         data={data}
+        month={m}
         nameHeader="Bill"
         forHeader={null}
         grandLabel="All bills"
@@ -148,9 +157,9 @@ function Bills() {
 }
 
 /** Everything to pay in one month — one line per card, chit, SIP or loan — kept deliberately simple. */
-function AllToPay({ goTab }: { goTab: (t: Tab) => void }) {
+function AllToPay({ m, goTab }: { m: string; goTab: (t: Tab) => void }) {
   const { ds, positions, today } = useFinance();
-  const months = useMemo(() => monthRange(startOfMonth(today), 6), [today]);
+  const months = useMemo(() => [m], [m]);
   const events = useRangeEvents(months);
   const parts = useMemo(
     () => [
@@ -161,46 +170,10 @@ function AllToPay({ goTab }: { goTab: (t: Tab) => void }) {
     ],
     [ds, positions, events, months, today],
   );
-  const all = useMemo(() => {
-    const groups = parts.flatMap((p) => p.data.groups);
-    return { months, groups, grand: sumCells(groups.map((g) => g.total.cells), months) };
-  }, [parts, months]);
-  const cur = monthKey(today);
-  const firstOpen = months.find((m) => monthOpenAll(all, m)) ?? cur;
-  const [pick, setPick] = useState<string | null>(null);
-  const m = pick && months.includes(pick) ? pick : firstOpen;
-  const cells = parts.flatMap((p) => p.data.groups.map((g) => ({ p, g, c: g.total.cells[m] }))).filter((x) => x.c && Math.abs(x.c.amount) > 0.005);
-  const left = cells.filter((x) => x.c!.status !== "paid" && x.c!.status !== "skipped").reduce((s2, x) => s2 + x.c!.amount, 0);
-  const paid = cells.filter((x) => x.c!.status === "paid").reduce((s2, x) => s2 + x.c!.amount, 0);
+  const cells = parts.flatMap((p) => p.data.groups.map((g) => g.total.cells[m])).filter((c) => c && Math.abs(c.amount) > 0.005);
   return (
     <div className="flex flex-col gap-3">
-      <div className="no-scrollbar -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0" role="radiogroup" aria-label="Month">
-        {months.map((k) => (
-          <button
-            key={k}
-            type="button"
-            role="radio"
-            aria-checked={m === k}
-            onClick={() => setPick(k)}
-            className={cn("h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-[12.5px] font-medium", m === k ? "bg-inverse text-on-inverse" : "bg-surface-3/70 text-ink-2 hover:text-ink")}
-          >
-            {monthPaid(all, k) && <Check className="-ml-0.5 mr-1 inline h-3.5 w-3.5 text-ok" aria-label="All paid" />}
-            {monthLabel(k)}
-            {k === cur ? " · now" : ""}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-2">
-        <div className="rounded-2xl bg-inverse px-4 py-3 text-on-inverse">
-          <p className="text-[12.5px] opacity-75">Still to pay in {monthLabel(m)}</p>
-          <Money value={left} decimals className="text-[20px] font-semibold text-inherit" />
-        </div>
-        <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-          <p className="text-[12.5px] text-ink-3">Paid</p>
-          <Money value={paid} decimals className="text-[20px] font-semibold text-ok" />
-        </div>
-      </div>
-      {cells.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[14px] text-ink-2">Nothing to pay in {monthLabel(m)}.</p>}
+      {cells.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[14px] text-ink-2">Nothing to pay in {formatMonth(m)}.</p>}
       {parts.map((p) => {
         const list = orderForMonth(p.data.groups, m).filter((g) => g.total.cells[m] && Math.abs(g.total.cells[m].amount) > 0.005);
         if (!list.length) return null;
@@ -236,13 +209,6 @@ function AllToPay({ goTab }: { goTab: (t: Tab) => void }) {
   );
 }
 
-function monthOpenAll(data: { groups: GridGroup[] }, m: string) {
-  return data.groups.some((g) => {
-    const c = g.total.cells[m];
-    return !!c && Math.abs(c.amount) > 0.005 && c.status !== "paid" && c.status !== "skipped";
-  });
-}
-
 function CardDetails({ g }: { g: GridGroup }) {
   const { ds, positions, ctx } = useFinance();
   const card = ds.credit_cards.find((c) => c.id === g.ref?.id);
@@ -273,15 +239,16 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 
 // ---------------------------------------------------------------------------
 
-function ChitsSips() {
+function ChitsSips({ m }: { m: string }) {
   const { ds, positions, today } = useFinance();
-  const months = useGridMonths();
+  const months = useGridMonths(m);
   const events = useRangeEvents(months);
   const data = useMemo(() => chitSipGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const ui = useUI.getState();
   return (
     <MonthGrid
       data={data}
+      month={m}
       nameHeader="Item"
       forHeader={null}
       grandLabel="Total"
@@ -303,9 +270,9 @@ function ChitsSips() {
 
 // ---------------------------------------------------------------------------
 
-function Loans() {
+function Loans({ m: picked }: { m: string }) {
   const { ds, positions, today, ctx } = useFinance();
-  const months = useGridMonths();
+  const months = useGridMonths(picked);
   const events = useRangeEvents(months);
   const data = useMemo(() => loanGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const params = useSearchParams();
@@ -451,6 +418,7 @@ function Loans() {
       ) : (
         <MonthGrid
           data={data}
+          month={picked}
           nameHeader="Loan or person"
           forHeader={null}
           grandLabel="Total"

@@ -40,9 +40,10 @@ export function rowStatus(e: FinEvent, today: string): CellStatus {
 
 /**
  * Everything still to pay in a month and the next — bills, card bills, EMIs, chits, SIPs — late ones first.
- * The same list on Home and in To Pay. `only` narrows it (e.g. just bills).
+ * The same list on Home and in To Pay. `only` narrows it (e.g. just bills); `single` shows just `month`, for
+ * screens that already have month tabs at the top.
  */
-export function UpcomingPayments({ month, only, title = "Payments", seeAll = true }: { month?: string; only?: (e: FinEvent) => boolean; title?: string; seeAll?: boolean }) {
+export function UpcomingPayments({ month, only, title = "Payments", seeAll = true, single }: { month?: string; only?: (e: FinEvent) => boolean; title?: string; seeAll?: boolean; single?: boolean }) {
   const { today } = useFinance();
   const sel = month ?? startOfMonth(today);
   const cur = startOfMonth(today);
@@ -72,7 +73,7 @@ export function UpcomingPayments({ month, only, title = "Payments", seeAll = tru
   // Once everything this month is paid, open on next month.
   const [pick, setPick] = useState<"this" | "next" | null>(null);
   const left = (k: "this" | "next") => byMonth[k].filter(isPending);
-  const which = pick ?? (left("this").length === 0 && left("next").length > 0 && period !== "past" ? "next" : "this");
+  const which = single ? "this" : pick ?? (left("this").length === 0 && left("next").length > 0 && period !== "past" ? "next" : "this");
   const list = byMonth[which];
   const key = which === "this" ? selKey : nextKey;
   const total = list.reduce((s, e) => s + (isPending(e) ? e.remaining : 0), 0);
@@ -93,7 +94,7 @@ export function UpcomingPayments({ month, only, title = "Payments", seeAll = tru
             )}
           </p>
         </div>
-        <ChipGroup
+        {!single && <ChipGroup
           label="Month"
           value={which}
           onChange={setPick}
@@ -101,7 +102,7 @@ export function UpcomingPayments({ month, only, title = "Payments", seeAll = tru
             { id: "this", label: `${name(selKey)} · ${left("this").length} to pay` },
             { id: "next", label: `${name(nextKey)} · ${left("next").length} to pay` },
           ]}
-        />
+        />}
       </div>
       {list.length === 0 ? (
         <p className="px-4 py-5 text-[14px] text-ink-2 sm:px-5">Nothing to pay in {formatMonthLong(key)}.</p>
