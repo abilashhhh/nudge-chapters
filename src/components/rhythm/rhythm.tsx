@@ -228,7 +228,7 @@ function TodayView({ month, setMonth, day, setDay, openHabit, openEditor, go }: 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
         <Panel
           title={selected === today ? "Today's checklist" : formatDate(selected, "long")}
-          description="Tap the box when it's done. Use ⌄ to mark missed, skip a day or add a note."
+          description={<span className="max-sm:hidden">Tap the box when it&apos;s done. Use ⌄ to mark missed, skip a day or add a note.</span>}
         >
           <DayChecklist date={selected} onOpenHabit={openHabit} emptyAction={active.length === 0 ? <Button onClick={() => openEditor(null)}>Add an activity</Button> : undefined} />
           <div className="mt-3 flex flex-wrap gap-2">
@@ -250,7 +250,7 @@ function TodayView({ month, setMonth, day, setDay, openHabit, openEditor, go }: 
             </Button>
           </div>
         </Panel>
-        <Panel title="Calendar" description="Tap a day to see or fix its checklist." action={<MonthNav month={shownMonth} setMonth={setMonth} today={today} />}>
+        <Panel title="Calendar" description={<span className="max-sm:hidden">Tap a day to see or fix its checklist.</span>} action={<MonthNav month={shownMonth} setMonth={setMonth} today={today} />}>
           <MonthCalendar month={shownMonth} compact selected={selected} onSelect={setDay} />
           <CalendarLegend className="mt-3" />
         </Panel>
@@ -461,19 +461,19 @@ function AnalyticsView({ month, setMonth, go, openHabit }: ViewCtx) {
           ) : (
             <>
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                <Panel title="Daily completion" description="Share of each day's activities you completed. Days with nothing scheduled are left out.">
+                <Panel title="Daily completion" description={<span className="max-sm:hidden">Share of each day&apos;s activities you completed. Days with nothing scheduled are left out.</span>}>
                   <DailyTrendChart days={r.days} today={today} />
                 </Panel>
-                <Panel title="By activity" description="Completion rate for each activity this month. Tap a bar for its history.">
+                <Panel title="By activity" description={<span className="max-sm:hidden">Completion rate for each activity this month. Tap a bar for its history.</span>}>
                   <HabitBarsChart perHabit={r.perHabit} onSelect={(id) => openHabit(habits.find((h) => h.id === id)!)} />
                 </Panel>
-                <Panel title="Done vs missed" description="Activities per day. Skipped ones are shown but not counted.">
+                <Panel title="Done vs missed" description={<span className="max-sm:hidden">Activities per day. Skipped ones are shown but not counted.</span>}>
                   <StackedDaysChart days={r.days} today={today} />
                 </Panel>
-                <Panel title="Week by week" description="Each week's rate from its own days — the last week can be short.">
+                <Panel title="Week by week" description={<span className="max-sm:hidden">Each week&apos;s rate from its own days — the last week can be short.</span>}>
                   <WeeklyChart weeks={r.weeks} />
                 </Panel>
-                <Panel title="Consistency" description="Darker means more of that day was done. Tap a day to open it.">
+                <Panel title="Consistency" description={<span className="max-sm:hidden">Darker means more of that day was done. Tap a day to open it.</span>}>
                   <Heatmap report={r} weekStart={weekStart} today={today} onSelect={(d) => go("calendar", { day: d, month })} />
                   <Button size="sm" variant="ghost" className="mt-2" onClick={() => go("calendar", { month })}>
                     Open in calendar
@@ -550,7 +550,7 @@ function HistoryView({ month, setMonth, go, openHabit }: ViewCtx) {
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Panel title="Month by month" description="Completion rate for every month you've tracked.">
+        <Panel title="Month by month" description={<span className="max-sm:hidden">Completion rate for every month you&apos;ve tracked.</span>}>
           {withData.length >= 2 ? <MonthlyTrendChart rows={rows.slice(0, 12)} /> : <p className="text-[13.5px] text-ink-2">The trend appears once you have two months with data.</p>}
           <div className="mt-3 space-y-1 text-[13.5px] text-ink-2">
             {bestMonth && (
@@ -568,7 +568,7 @@ function HistoryView({ month, setMonth, go, openHabit }: ViewCtx) {
         </Panel>
         <Panel
           title="Compare months"
-          description="Each month uses only the activities and days that applied then."
+          description={<span className="max-sm:hidden">Each month uses only the activities and days that applied then.</span>}
           action={<MonthNav month={sel} setMonth={setMonth} today={today} />}
         >
           <table className="w-full text-[14px]">

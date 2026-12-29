@@ -61,7 +61,7 @@ function Card({ title, sub, children, className, action }: { title: string; sub?
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-[15px] font-semibold">{title}</h2>
-          {sub && <p className="text-[12px] text-ink-3">{sub}</p>}
+          {sub && <p className="hidden text-[12px] text-ink-3 sm:block">{sub}</p>}
         </div>
         {action}
       </div>
@@ -143,7 +143,7 @@ export function TradingScreen() {
         />
       )}
       {tab !== "ipos" && (
-        <p className="mt-4 text-[12px] text-ink-3">
+        <p className="mt-4 hidden text-[12px] text-ink-3 sm:block">
           Your trade journal and IPOs are a record only: they don&apos;t move money in your bank accounts. Profits shown are after the charges you enter.
         </p>
       )}
@@ -169,15 +169,16 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
   const ipo = ipoStats(ipos);
   const invested = stocks.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0);
   const value = stocks.reduce((s, p) => s + p.valueBase, 0);
-  const sections: { title: string; total: number; tab: Tab; rows: [string, React.ReactNode][] }[] = [
+  // The last value of a row says whether there is anything to show: phones leave out the ones without.
+  const sections: { title: string; total: number; tab: Tab; rows: [string, React.ReactNode, unknown][] }[] = [
     {
       title: "Trading profit",
       total: all.net,
       tab: trades.length && trades.every((t) => t.segment !== "intraday") ? "trades" : "intraday",
       rows: [
-        ["Closed trades", all.count],
-        ["Win rate", all.count ? formatPct(all.winRate * 100, 0) : "–"],
-        ["Best trade", all.best ? <Money key="b" value={tradePnl(all.best) ?? 0} sign /> : "–"],
+        ["Closed trades", all.count, all.count],
+        ["Win rate", all.count ? formatPct(all.winRate * 100, 0) : "–", all.count],
+        ["Best trade", all.best ? <Money key="b" value={tradePnl(all.best) ?? 0} sign /> : "–", all.best],
       ],
     },
     {
@@ -185,9 +186,9 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
       total: now.net,
       tab: trades.length && trades.every((t) => t.segment !== "intraday") ? "trades" : "intraday",
       rows: [
-        ["Closed trades", now.count],
-        ["Won · lost", now.count ? `${now.wins} · ${now.losses}` : "–"],
-        ["Last month", <Money key="l" value={inMonth(lastMonth).net} />],
+        ["Closed trades", now.count, now.count],
+        ["Won · lost", now.count ? `${now.wins} · ${now.losses}` : "–", now.count],
+        ["Last month", <Money key="l" value={inMonth(lastMonth).net} />, inMonth(lastMonth).count],
       ],
     },
     {
@@ -195,9 +196,9 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
       total: value - invested,
       tab: "holdings",
       rows: [
-        ["Invested", <Money key="i" value={invested} />],
-        ["Current", <Money key="c" value={value} />],
-        ["In profit", stocks.length ? `${stocks.filter((p) => p.gain > 0).length} of ${stocks.length}` : "–"],
+        ["Invested", <Money key="i" value={invested} />, invested],
+        ["Current", <Money key="c" value={value} />, value],
+        ["In profit", stocks.length ? `${stocks.filter((p) => p.gain > 0).length} of ${stocks.length}` : "–", stocks.length],
       ],
     },
     {
@@ -205,9 +206,9 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
       total: ipo.gains,
       tab: "ipos",
       rows: [
-        ["Allotted", ipo.decided ? `${ipo.allotted} of ${ipo.decided}` : "–"],
-        ["Booked", <Money key="k" value={ipo.booked} />],
-        ["Blocked", <Money key="m" value={ipo.blocked} />],
+        ["Allotted", ipo.decided ? `${ipo.allotted} of ${ipo.decided}` : "–", ipo.decided],
+        ["Booked", <Money key="k" value={ipo.booked} />, ipo.booked],
+        ["Blocked", <Money key="m" value={ipo.blocked} />, ipo.blocked],
       ],
     },
   ];
@@ -218,9 +219,9 @@ function OverviewSummary({ trades, ipos, stocks, onTab }: { trades: Trade[]; ipo
           <button key={s.title} type="button" onClick={() => onTab(s.tab)} className="min-w-0 bg-surface px-3 py-2.5 text-left transition-colors hover:bg-surface-2 sm:px-4 sm:py-3">
             <span className="block truncate text-[12px] text-ink-3">{s.title}</span>
             <Money value={s.total} tone="pl" className="block text-[18px] font-semibold leading-snug sm:text-[20px]" />
-            <span className="mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5">
-              {s.rows.map(([k, v]) => (
-                <span key={k} className="flex items-baseline justify-between gap-2 text-[12px]">
+            <span className={cn("mt-1.5 flex flex-col gap-0.5 border-t border-line pt-1.5", !s.rows.some((r) => r[2]) && "max-sm:hidden")}>
+              {s.rows.map(([k, v, has]) => (
+                <span key={k} className={cn("flex items-baseline justify-between gap-2 text-[12px]", !has && "max-sm:hidden")}>
                   <span className="truncate text-ink-3">{k}</span>
                   <span className="num shrink-0 font-medium text-ink-2">{v}</span>
                 </span>
@@ -317,7 +318,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-[12px] text-ink-3">Bar = share of trades that made money.</p>
+          <p className="mt-3 hidden text-[12px] text-ink-3 sm:block">Bar = share of trades that made money.</p>
         </Card>
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -340,7 +341,7 @@ function Overview({ trades, onOpen, onAdd, onImport }: { trades: Trade[]; onOpen
           <TradeRows list={recent} onOpen={onOpen} />
         </Card>
       </div>
-      <p className="text-[12px] text-ink-3">
+      <p className="hidden text-[12px] text-ink-3 sm:block">
         Best trade: {st.best ? `${st.best.symbol} ${m(tradePnl(st.best)!)}` : "—"} · Worst: {st.worst ? `${st.worst.symbol} ${m(tradePnl(st.worst)!)}` : "—"}
       </p>
     </div>
@@ -565,7 +566,7 @@ function Intraday({ trades, onOpen, onAdd }: { trades: Trade[]; onOpen: (t: Trad
             );
           })}
         </div>
-        <p className="mt-2 text-[12px] text-ink-3">Darker = bigger day. Tap a day to see its trades.{worstDay ? ` Worst day ever: ${formatMoney(worstDay.pnl, ctx, { sign: true })} on ${formatDate(worstDay.day, "medium")}.` : ""}</p>
+        <p className="mt-2 hidden text-[12px] text-ink-3 sm:block">Darker = bigger day. Tap a day to see its trades.{worstDay ? ` Worst day ever: ${formatMoney(worstDay.pnl, ctx, { sign: true })} on ${formatDate(worstDay.day, "medium")}.` : ""}</p>
       </Card>
       <DayList trades={trades} onOpen={onOpen} day={day} setDay={setDay} />
     </div>
@@ -703,7 +704,7 @@ function Funds() {
         title={holdingsCount(list.map((p) => p.investment.type))}
         groups={[{ id: "funds", rows: list.map((p) => ({ p, note: p.investment.sip_active && p.investment.sip_amount > 0 ? `SIP ${formatMoney(p.investment.sip_amount, ctx)}` : undefined })) }]}
       />
-      <p className="text-[12px] text-ink-3">Fund prices update from AMFI when you open the app.</p>
+      <p className="hidden text-[12px] text-ink-3 sm:block">Fund prices update from AMFI when you open the app.</p>
     </div>
   );
 }
@@ -827,7 +828,7 @@ function TrainingTile() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-semibold leading-tight">Trading Training</span>
-        <span className="mt-0.5 block text-[12.5px] opacity-75">
+        <span className={cn("mt-0.5 block text-[12.5px] opacity-75", !started && "max-sm:hidden")}>
           {started ? `Level ${t.level.level} · ${t.streak.current}-day streak · ${t.todayStats.xp} XP today` : "Lessons, quizzes and daily chart practice"}
         </span>
       </span>
@@ -845,7 +846,7 @@ function PaperTile() {
       </span>
       <span className="min-w-0 flex-1">
         <span className="block text-[16px] font-semibold leading-tight">Paper Trading</span>
-        <span className="mt-0.5 block text-[12.5px] text-ink-3">Practise with virtual money at real market prices</span>
+        <span className="mt-0.5 hidden text-[12.5px] text-ink-3 sm:block">Practise with virtual money at real market prices</span>
       </span>
       <span className="text-[13px] font-semibold text-brand">Open →</span>
     </Link>
@@ -887,7 +888,8 @@ function HoldingsNow({ onAdd, onImport }: { onAdd: () => void; onImport: () => v
         </div>
         <HoldingList label="What you hold now" showType groups={[{ id: "all", rows: list.map((p) => ({ p })) }]} />
       </section>
-      {empty}
+      {/* Phones have Import and Add trade at the top already. */}
+      <div className="hidden sm:block">{empty}</div>
     </div>
   );
 }

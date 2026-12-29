@@ -106,14 +106,16 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
             return (
               <li key={k} className={cn("relative rounded-2xl border border-line bg-surface", isOpen && "sm:col-span-2 lg:col-span-3", rowClassName?.(r))}>
                 {rowAction && <div className="absolute right-9 top-2.5">{rowAction(r)}</div>}
-                <button type="button" className={cn("block w-full p-4 text-left", rowAction && "pr-20")} aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
+                <button type="button" className={cn("block w-full px-4 py-3 text-left sm:p-4", rowAction && "pr-20")} aria-expanded={details ? isOpen : undefined} onClick={tap ? () => tap(r, k) : undefined}>
                   <span className="flex items-start justify-between gap-2">
                     <span className="min-w-0 text-[14px]">{title.cell(r)}</span>
                     {details && <ChevronDown className={cn("mt-0.5 h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
                   </span>
+                  {/* Phones keep a card short: one other figure sits beside the amount, more go on one line under it. */}
+                  <span className={extra.length === 1 ? "flex items-end justify-between gap-3 sm:block" : "block"}>
                   {main && <span className="num mt-2 block text-[20px] font-semibold leading-tight">{main.cell(r)}</span>}
                   {extra.length > 0 && (
-                    <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
+                    <span className={cn("mt-2 grid gap-x-3 gap-y-1 text-[12.5px] sm:grid-cols-2", extra.length === 1 ? "max-sm:text-right" : extra.length === 3 ? "grid-cols-3" : extra.length > 3 ? "grid-cols-4" : "grid-cols-2")}>
                       {extra.map((c) => (
                         <span key={c.key} className="min-w-0">
                           <span className="block text-ink-3">{c.header}</span>
@@ -122,6 +124,7 @@ function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, 
                       ))}
                     </span>
                   )}
+                  </span>
                 </button>
                 {isOpen && details && <div className="px-3 pb-3">{details(r)}</div>}
               </li>
