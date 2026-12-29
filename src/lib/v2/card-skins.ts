@@ -137,3 +137,10 @@ export function holdingColors(name: string, type: string): [string, string] {
   const pool: [string, string][] = type === "mutual_fund" ? [["#1f6b4f", "#0f3b2c"], ["#3b2a8a", "#1d1450"], ["#0d5ca6", "#062f57"]] : [["#334155", "#0f172a"], ["#4b2a6a", "#1e0f30"], ["#0f5f5c", "#06302e"]];
   return pool[hash(name) % pool.length];
 }
+
+const BILLS: [string, string][] = [["#0f5f5c", "#06302e"], ["#4b2a6a", "#1e0f30"], ["#0d5ca6", "#062f57"], ["#8a4b12", "#432206"], ["#8a2350", "#430f26"], ["#1f6b4f", "#0f3b2c"], ["#3b2a8a", "#1d1450"], ["#334155", "#0f172a"]];
+
+/** Colours for bills, loans and other payments: the company's own when known, otherwise one of a wider set so neighbours differ. */
+export function billColors(name: string): [string, string] {
+  return HOUSES.find(([re]) => re.test(name))?.[1] ?? BILLS[hash(name) % BILLS.length];
+}

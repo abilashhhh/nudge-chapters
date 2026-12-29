@@ -3,7 +3,7 @@
 import { CreditCard, Landmark, PiggyBank, Plus, Receipt } from "lucide-react";
 import { useCardBillsAhead } from "./card-flip";
 import { CardVisual } from "./card-visual";
-import { DueItems, DueViewSwitch, useDueView, type DueView } from "./due-items";
+import { DueItems } from "./due-items";
 import { EntityIcon } from "./entity-icon";
 import { CardActions, cardDatesLabel } from "./card-actions";
 import { DueMonths, useDueMonth } from "./due-months";
@@ -26,6 +26,7 @@ import { LoanPlanSheet } from "./loan-sheet";
 import { MonthGrid, useGridMonths } from "./month-grid";
 import { useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
+import { useView, ViewSwitch, type ViewChoice } from "./view-choice";
 
 const TABS = ["all", "cards", "bills", "chits", "loans"] as const;
 type Tab = (typeof TABS)[number];
@@ -78,7 +79,7 @@ export function ToPayScreen() {
 // ---------------------------------------------------------------------------
 
 /** Above each section: what you can add, and how to show it. */
-function Toolbar({ view, setView, add = [] }: { view: DueView; setView: (v: DueView) => void; add?: [label: string, run: () => void][] }) {
+function Toolbar({ choice, add = [] }: { choice: ViewChoice; add?: [label: string, run: () => void][] }) {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2">
       {add.map(([label, run]) => (
@@ -86,7 +87,7 @@ function Toolbar({ view, setView, add = [] }: { view: DueView; setView: (v: DueV
           {label}
         </Button>
       ))}
-      <DueViewSwitch value={view} onChange={setView} />
+      <ViewSwitch choice={choice} className="ml-auto" />
     </div>
   );
 }
@@ -102,12 +103,8 @@ function openRef(ref: GridRow["ref"], toCard: (id: string) => void) {
 }
 
 function Cards({ m }: { m: string }) {
-  const { ds, positions, today, ctx } = useFinance();
-  const [view, setView] = useDueView("cards");
-  const as = view === "table" ? "table" : "list";
-  const months = useGridMonths(m, as);
-  const events = useRangeEvents(months);
-  const grid = useMemo(() => cardGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
+  const { ds, positions, ctx } = useFinance();
+  const choice = useView("to-pay:cards", { fallback: "cards" });
   const ui = useUI.getState();
   const router = useRouter();
   const ahead = useCardBillsAhead(m);
@@ -116,9 +113,6 @@ function Cards({ m }: { m: string }) {
   const cards = ds.credit_cards
     .filter((c) => !c.archived)
     .sort((a, b) => Number(!!a.track_separately) - Number(!!b.track_separately) || leftInMonth(ahead.get(b.id) ?? [], m) - leftInMonth(ahead.get(a.id) ?? [], m) || dueOf(b.id) - dueOf(a.id) || a.name.localeCompare(b.name));
-  // The month table in the same order as the cards.
-  const order = new Map(cards.map((c, i) => [c.id, i]));
-  const data = useMemo(() => ({ ...grid, groups: [...grid.groups].sort((x, y) => (order.get(x.ref?.id ?? "") ?? 999) - (order.get(y.ref?.id ?? "") ?? 999)) }), [grid, cards.map((c) => c.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
   const shared = (c: (typeof cards)[number]) => {
     const k = c.shared_limit_group?.trim().toLowerCase();
     if (!k || cards.filter((x) => x.shared_limit_group?.trim().toLowerCase() === k).length < 2) return undefined;
@@ -126,8 +120,8 @@ function Cards({ m }: { m: string }) {
   };
   return (
     <>
-    {cards.length > 0 && <Toolbar view={view} setView={setView} add={[["Card", () => ui.openEditor("card")]]} />}
-    {cards.length > 0 && (view === "cards" || view === "both") && (
+    {cards.length > 0 && <Toolbar choice={choice} add={[["Card", () => ui.openEditor("card")]]} />}
+    {cards.length > 0 && choice.cards && (
       <section aria-label="Your cards" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
         {cards.map((c, i) => (
           <div key={c.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
@@ -143,31 +137,52 @@ function Cards({ m }: { m: string }) {
         ))}
       </section>
     )}
-    {(view !== "cards" || !cards.length) && (
-      <MonthGrid
-        data={data}
-        month={m}
-        as={as}
-        nameHeader="Credit card"
-        forHeader="For"
-        grandLabel="All cards"
-        exportName="card-bills"
-        onRow={(row) => openRef(row.ref, (id) => router.push(`/to-pay/card?id=${id}`))}
-        // The card's picture opens the card, just like tapping the card above.
-        onGroup={(g) => g.ref && router.push(`/to-pay/card?id=${g.ref.id}`)}
-        groupDetails={(g) => <CardDetails g={g} />}
-        bottomAdd={cards.length ? undefined : { label: "Add a card", run: () => ui.openEditor("card") }}
-        empty={<EmptyState icon={CreditCard} title="No credit cards yet" body="Add each card with its bill date and due date." />}
-      />
+    {(choice.list || !cards.length) && <CardGrid m={m} as="list" ids={cards.map((c) => c.id)} />}
+    {choice.table && cards.length > 0 && (
+      <div className={choice.list ? "mt-3" : undefined}>
+        <CardGrid m={m} as="table" ids={cards.map((c) => c.id)} />
+      </div>
     )}
     </>
+  );
+}
+
+/** Card bills for the chosen month as a list, or month by month as a table, in the order of `ids`. */
+function CardGrid({ m, as, ids }: { m: string; as: "list" | "table"; ids: string[] }) {
+  const { ds, positions, today } = useFinance();
+  const months = useGridMonths(m, as);
+  const events = useRangeEvents(months);
+  const order = ids.join();
+  const data = useMemo(() => {
+    const grid = cardGrid(ds, positions, events, months, today);
+    const at = new Map(order.split(",").map((id, i) => [id, i]));
+    return { ...grid, groups: [...grid.groups].sort((x, y) => (at.get(x.ref?.id ?? "") ?? 999) - (at.get(y.ref?.id ?? "") ?? 999)) };
+  }, [ds, positions, events, months, today, order]);
+  const router = useRouter();
+  const toCard = (id: string) => router.push(`/to-pay/card?id=${id}`);
+  return (
+    <MonthGrid
+      data={data}
+      month={m}
+      as={as}
+      nameHeader="Credit card"
+      forHeader="For"
+      grandLabel="All cards"
+      exportName="card-bills"
+      onRow={(row) => openRef(row.ref, toCard)}
+      // The card's picture opens the card, just like tapping the card above.
+      onGroup={(g) => g.ref && toCard(g.ref.id)}
+      groupDetails={(g) => <CardDetails g={g} />}
+      bottomAdd={ids.length ? undefined : { label: "Add a card", run: () => useUI.getState().openEditor("card") }}
+      empty={<EmptyState icon={CreditCard} title="No credit cards yet" body="Add each card with its bill date and due date." />}
+    />
   );
 }
 
 /** Rent, electricity, subscriptions… paid from a bank account. */
 function Bills({ m, month }: { m: string; month: MonthMetrics }) {
   const { ds, today } = useFinance();
-  const [view, setView] = useDueView("bills");
+  const choice = useView("to-pay:bills");
   const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => billGrid(ds, events, months, today), [ds, events, months, today]);
@@ -177,10 +192,9 @@ function Bills({ m, month }: { m: string; month: MonthMetrics }) {
     return <EmptyState icon={Receipt} title="No bills yet" body="Add rent, electricity, phone and other bills you pay every month." action={<Button variant="primary" onClick={add}>Add a bill</Button>} />;
   return (
     <>
-      <Toolbar view={view} setView={setView} add={[["Bill", add]]} />
-      {view !== "table" ? (
-        <DueItems month={month} section="bills" view={view} monthName={formatMonth(m)} />
-      ) : (
+      <Toolbar choice={choice} add={[["Bill", add]]} />
+              <DueItems month={month} section="bills" view={choice.view} monthName={formatMonth(m)} />
+      {choice.table && (
         <MonthGrid
           data={data}
           month={m}
@@ -200,7 +214,7 @@ function Bills({ m, month }: { m: string; month: MonthMetrics }) {
 /** Everything to pay in one month, section by section, or all of it month by month. */
 function AllToPay({ m, month, goTab }: { m: string; month: MonthMetrics; goTab: (t: Tab) => void }) {
   const { ds, positions, today } = useFinance();
-  const [view, setView] = useDueView("all");
+  const choice = useView("to-pay:all");
   const router = useRouter();
   const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
@@ -216,10 +230,9 @@ function AllToPay({ m, month, goTab }: { m: string; month: MonthMetrics; goTab: 
   const toCard = (id: string) => router.push(`/to-pay/card?id=${id}`);
   return (
     <>
-      <Toolbar view={view} setView={setView} />
-      {view !== "table" ? (
-        <DueItems month={month} section="all" view={view} monthName={formatMonth(m)} onSection={goTab} />
-      ) : (
+      <Toolbar choice={choice} />
+              <DueItems month={month} section="all" view={choice.view} monthName={formatMonth(m)} onSection={goTab} />
+      {choice.table && (
         <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard)} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
       )}
     </>
@@ -258,7 +271,7 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 
 function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
   const { ds, positions, today } = useFinance();
-  const [view, setView] = useDueView("chits");
+  const choice = useView("to-pay:chits");
   const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => chitSipGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
@@ -281,10 +294,9 @@ function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
     );
   return (
     <>
-      <Toolbar view={view} setView={setView} add={[["SIP", addSip], ["Chit", addChit]]} />
-      {view !== "table" ? (
-        <DueItems month={month} section="chits" view={view} monthName={formatMonth(m)} />
-      ) : (
+      <Toolbar choice={choice} add={[["SIP", addSip], ["Chit", addChit]]} />
+              <DueItems month={month} section="chits" view={choice.view} monthName={formatMonth(m)} />
+      {choice.table && (
         <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined)} />
       )}
     </>
@@ -295,7 +307,7 @@ function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
 
 function Loans({ m: picked }: { m: string }) {
   const { ds, positions, today, ctx } = useFinance();
-  const [view, setView] = useDueView("loans");
+  const choice = useView("to-pay:loans");
   const months = useGridMonths(picked, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => loanGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
@@ -318,12 +330,12 @@ function Loans({ m: picked }: { m: string }) {
   const allRows = [...loans.map((l) => ({ kind: "loan" as const, id: l.loan.id, l })), ...borrowed.map((b) => ({ kind: "borrow" as const, id: b.l.id, b }))];
   const doneCount = allRows.filter(isDone).length;
   // Balances as cards, as a list, or both.
-  const looks = view === "both" ? (["tiles", "list"] as const) : view === "cards" ? (["tiles"] as const) : (["list"] as const);
+  const looks = [...(choice.cards ? (["tiles"] as const) : []), ...(choice.list ? (["list"] as const) : [])];
   const rows = showDone ? allRows : allRows.filter((r) => !isDone(r));
 
   return (
     <>
-      {any && <Toolbar view={view} setView={setView} add={[["Loan", () => ui.openEditor("loan")], ["Borrowed", () => ui.openEditor("lending", undefined, { direction: "borrowed" })]]} />}
+      {any && <Toolbar choice={choice} add={[["Loan", () => ui.openEditor("loan")], ["Borrowed", () => ui.openEditor("lending", undefined, { direction: "borrowed" })]]} />}
     <div className="flex flex-col gap-3">
       {!any ? (
         <EmptyState
@@ -339,7 +351,7 @@ function Loans({ m: picked }: { m: string }) {
             </div>
           }
         />
-      ) : view !== "table" ? (
+      ) : (
         <>
         {rows.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">Nothing left to pay on loans or borrowed money.</p>}
         {rows.length > 0 && looks.map((look) => <DataTable
@@ -431,8 +443,7 @@ function Loans({ m: picked }: { m: string }) {
             {showDone ? "Hide paid off" : `Show paid off (${doneCount})`}
           </button>
         )}
-        </>
-      ) : (
+        {choice.table && (
         <MonthGrid
           data={data}
           month={picked}
@@ -446,7 +457,8 @@ function Loans({ m: picked }: { m: string }) {
             else if (row.ref?.kind === "lending") ui.openEditor("lending", row.ref.id);
           }}
           empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">Nothing to pay on loans in these months.</p>}
-        />
+        />)}
+        </>
       )}
       {sheet && <LoanPlanSheet loanId={sheet.id} view={sheet.view} onClose={() => setSheet(null)} />}
     </div>
