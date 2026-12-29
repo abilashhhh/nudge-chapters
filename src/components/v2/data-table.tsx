@@ -1,47 +1,11 @@
 "use client";
 
-import { ChevronDown, LayoutGrid, List } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { useStore } from "@/lib/store";
+import { useView, ViewSwitch, type ViewChoice } from "./view-choice";
 
-export type Look = "list" | "tiles";
-
-/** List or tiles for one list, saved with your settings (per list), so it stays as you left it. */
-function useLook(key: string): [Look, (l: Look) => void] {
-  const saved = useStore((s) => s.ds?.profile.preferences?.listViews?.[key]);
-  const set = (l: Look) => {
-    const prefs = useStore.getState().ds?.profile.preferences;
-    void useStore.getState().updatePrefs({ listViews: { ...(prefs?.listViews ?? {}), [key]: l } }).catch(() => undefined);
-  };
-  return [saved === "tiles" ? "tiles" : "list", set];
-}
-
-function LookToggle({ value, onChange, label }: { value: Look; onChange: (l: Look) => void; label: string }) {
-  return (
-    <div className="inline-flex rounded-xl bg-surface-3 p-0.5" role="radiogroup" aria-label={`Show ${label} as`}>
-      {(
-        [
-          ["list", "List", List],
-          ["tiles", "Tiles", LayoutGrid],
-        ] as const
-      ).map(([id, text, Icon]) => (
-        <button
-          key={id}
-          type="button"
-          role="radio"
-          aria-checked={value === id}
-          aria-label={text}
-          title={text}
-          onClick={() => onChange(id)}
-          className={cn("inline-flex h-7 w-8 items-center justify-center rounded-lg", value === id ? "bg-surface text-ink shadow-sm" : "text-ink-3 hover:text-ink")}
-        >
-          <Icon className="h-3.5 w-3.5" aria-hidden />
-        </button>
-      ))}
-    </div>
-  );
-}
+export type Look = "list" | "tiles" | "table";
 
 export interface Column<T> {
   key: string;
@@ -55,25 +19,11 @@ export interface Column<T> {
   /** In the tiles look, the big number on each tile (default: the last right-aligned column). */
   main?: boolean;
   className?: string;
+  /** Shown in the table only: the list and cards leave it to the details. */
+  tableOnly?: boolean;
 }
 
-/**
- * The Version 2 table: only the few columns that matter are shown. Tap a row to open its details and actions
- * underneath it. Works one-handed at 360 px without sideways scrolling.
- */
-export function DataTable<T>({
-  rows,
-  rowKey,
-  columns,
-  details,
-  footer,
-  label,
-  rowClassName,
-  initiallyOpen,
-  noLookToggle,
-  look: fixedLook,
-  rowAction,
-}: {
+export interface DataTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string;
   columns: Column<T>[];
@@ -84,31 +34,64 @@ export function DataTable<T>({
   label: string;
   rowClassName?: (row: T) => string | undefined;
   initiallyOpen?: string | null;
-  /** Lists where tiles make no sense (e.g. one-line totals). */
-  noLookToggle?: boolean;
-  /** Set by the screen when it has its own List / Cards choice; hides the toggle here. */
-  look?: Look;
   /** A small always-visible button per row (e.g. Edit), outside the tap-to-open area. */
   rowAction?: (row: T) => ReactNode;
-}) {
-  const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
-  const [savedLook, setLook] = useLook(label);
-  const look = fixedLook ?? savedLook;
-  const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
-  const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
-  const toggle = !noLookToggle && !fixedLook && rows.length > 0 && (
-    <div className="mb-2 flex justify-end">
-      <LookToggle value={look} onChange={setLook} label={label} />
+}
+
+/**
+ * One set of rows as a list, as cards, as both, and with or without a table. Tap a row to open its details and
+ * actions underneath it. Works one-handed at 360 px without sideways scrolling.
+ *
+ * With no `look` it has its own List / Cards / Both and Table choice. Screens that place the choice themselves
+ * (useView + ViewSwitch) pass `look` for each part that is on. `title` sits on the same line as the choice.
+ */
+export function DataTable<T>({ look, title, ...props }: DataTableProps<T> & { look?: Look; title?: ReactNode }) {
+  const choice = useView(props.label);
+  if (look) return <Rows {...props} look={look} />;
+  if (!props.rows.length) return null;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        {title && <h2 className="min-w-0 text-[16px] font-semibold">{title}</h2>}
+        <ViewSwitch choice={choice} className="ml-auto" />
+      </div>
+      <Views {...props} choice={choice} />
     </div>
   );
+}
 
-  if (look === "tiles" && !noLookToggle) {
-    const [title, ...rest] = columns;
+/** The parts of a list that are on: cards, list, table. */
+export function Views<T>({ choice, ...props }: DataTableProps<T> & { choice: ViewChoice }) {
+  return (
+    <div className="flex flex-col gap-3">
+      {choice.cards && <Rows {...props} look="tiles" />}
+      {choice.list && <Rows {...props} look="list" />}
+      {choice.table && <Rows {...props} look="table" />}
+    </div>
+  );
+}
+
+function TotalLine({ label, value }: { label: ReactNode; value: ReactNode }) {
+  if (value == null) return null;
+  return (
+    <p className="mt-2 flex items-baseline justify-between rounded-xl bg-surface-2 px-4 py-2 text-[14px] font-semibold">
+      <span>{label ?? "Total"}</span>
+      <span className="num">{value}</span>
+    </p>
+  );
+}
+
+function Rows<T>({ rows, rowKey, columns, details, footer, label, rowClassName, initiallyOpen, look, rowAction }: DataTableProps<T> & { look: Look }) {
+  const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
+  const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
+  const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
+
+  if (look === "tiles") {
+    const [title, ...rest] = columns.filter((c) => !c.tableOnly);
     const main = rest.find((c) => c.main) ?? [...rest].reverse().find((c) => c.align === "right");
     const others = rest.filter((c) => c !== main);
     return (
       <div>
-        {toggle}
         <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3" aria-label={label}>
           {rows.map((r) => {
             const k = rowKey(r);
@@ -138,33 +121,54 @@ export function DataTable<T>({
               </li>
             );
           })}
-          {footer && (
-            // The total is a tile of its own, so it sits in the grid instead of stretching under it.
-            <li className="rounded-2xl border-2 border-ink/70 bg-surface-2 p-4">
-              <span className="block text-[14px] font-semibold">{footer[0] ?? "Total"}</span>
-              {main && footer[columns.indexOf(main)] != null && <span className="num mt-2 block text-[20px] font-semibold leading-tight">{footer[columns.indexOf(main)]}</span>}
-              {others.some((c) => footer[columns.indexOf(c)] != null) && (
-                <span className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12.5px]">
-                  {others.map((c) =>
-                    footer[columns.indexOf(c)] != null ? (
-                      <span key={c.key} className="min-w-0">
-                        <span className="block text-ink-3">{c.header}</span>
-                        <span className="num block truncate">{footer[columns.indexOf(c)]}</span>
-                      </span>
-                    ) : null,
-                  )}
-                </span>
-              )}
-            </li>
-          )}
         </ul>
+        {footer && <TotalLine label={footer[0]} value={main && footer[columns.indexOf(main)]} />}
+      </div>
+    );
+  }
+
+  if (look === "list") {
+    const [title, ...rest] = columns.filter((c) => !c.tableOnly);
+    const main = rest.find((c) => c.main) ?? [...rest].reverse().find((c) => c.align === "right") ?? rest.at(-1);
+    const others = rest.filter((c) => c !== main);
+    return (
+      <div>
+        <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface text-[13.5px]" aria-label={label}>
+          {rows.map((r) => {
+            const k = rowKey(r);
+            const isOpen = open === k;
+            const extra = others.filter((c) => !c.empty?.(r));
+            return (
+              <li key={k} className={cn(isOpen && "bg-surface-2", rowClassName?.(r))}>
+                <div className="flex items-center">
+                  <button type="button" className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2.5 text-left hover:bg-surface-2 sm:flex-nowrap sm:px-4" aria-expanded={details ? isOpen : undefined} onClick={details ? () => setOpen(isOpen ? null : k) : undefined}>
+                    <span className="min-w-0 flex-1">{title.cell(r)}</span>
+                    {extra.length > 0 && (
+                      <span className="order-last flex basis-full flex-wrap gap-x-5 gap-y-1 sm:order-none sm:shrink-0 sm:basis-auto">
+                        {extra.map((c) => (
+                          <span key={c.key} className={cn("sm:block sm:text-right", c.wide ? "hidden" : "flex items-baseline gap-1.5")}>
+                            <span className="text-[11.5px] text-ink-3 sm:block">{c.header}</span>
+                            <span className="num text-[13px] sm:block">{c.cell(r)}</span>
+                          </span>
+                        ))}
+                      </span>
+                    )}
+                    {main && <span className="num shrink-0 text-right text-[14px] sm:min-w-24">{main.cell(r)}</span>}
+                    {details && <ChevronDown className={cn("h-4 w-4 shrink-0 text-ink-3 transition-transform", isOpen && "rotate-180")} aria-hidden />}
+                  </button>
+                  {rowAction && <div className="shrink-0 pr-2">{rowAction(r)}</div>}
+                </div>
+                {isOpen && details && <div className="px-3 pb-3">{details(r)}</div>}
+              </li>
+            );
+          })}
+        </ul>
+        {footer && <TotalLine label={footer[0]} value={main && footer[columns.indexOf(main)]} />}
       </div>
     );
   }
 
   return (
-    <div>
-    {toggle}
     <div className="overflow-hidden rounded-2xl border border-line bg-surface">
       <table className="w-full table-auto text-[13.5px]" aria-label={label}>
         <thead className="text-left text-[12px] text-ink-3">
@@ -244,7 +248,6 @@ export function DataTable<T>({
           </tfoot>
         )}
       </table>
-    </div>
     </div>
   );
 }
