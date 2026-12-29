@@ -1,30 +1,30 @@
 "use client";
 
-import { ChevronRight, CreditCard, Landmark, PiggyBank, Receipt } from "lucide-react";
+import { CreditCard, Landmark, PiggyBank, Plus, Receipt } from "lucide-react";
 import { useCardBillsAhead } from "./card-flip";
 import { CardVisual } from "./card-visual";
+import { DueItems, DueViewSwitch, useDueView, type DueView } from "./due-items";
 import { EntityIcon } from "./entity-icon";
-import { UpcomingPayments } from "./upcoming";
 import { CardActions, cardDatesLabel } from "./card-actions";
 import { DueMonths, useDueMonth } from "./due-months";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { cn } from "@/lib/cn";
 import { formatDate, formatMonth, monthKey } from "@/lib/dates";
+import type { MonthMetrics } from "@/lib/engine/metrics";
 import { useFinance } from "@/lib/finance";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { useTab } from "@/lib/use-tab";
-import { billGrid, cardGrid, chitSipGrid, loanGrid, orderForMonth, type GridGroup } from "@/lib/v2/grids";
-import { cardForMonth, dueFigures, leftInMonth } from "@/lib/v2/due-month";
+import { billGrid, cardGrid, chitSipGrid, loanGrid, sumCells, type GridGroup, type GridRow } from "@/lib/v2/grids";
+import { cardForMonth, dueFigures, duePayments, leftInMonth } from "@/lib/v2/due-month";
 import { Money } from "../money";
 import { Button } from "../ui/button";
-import { EmptyState, Segmented, Tabs } from "../ui/misc";
+import { EmptyState, Tabs } from "../ui/misc";
 import { SummaryStrip } from "./holding-list";
 import { LoanPlanSheet } from "./loan-sheet";
-import { GroupIcon, MonthGrid, openCell, useGridMonths } from "./month-grid";
-import { AMOUNT_CLS, StatusText, useRangeEvents, V2PageHeader } from "./ui";
+import { MonthGrid, useGridMonths } from "./month-grid";
+import { useRangeEvents, V2PageHeader } from "./ui";
 import { Cell2, DataTable, Details } from "./data-table";
 
 const TABS = ["all", "cards", "bills", "chits", "loans"] as const;
@@ -61,15 +61,15 @@ export function ToPayScreen() {
           className="md:min-w-0 md:flex-1"
           items={[
             { label: "Still to pay", value: <Money value={due.left} projected={due.estimated} />, note: `${due.count} in ${mon}` },
-            { label: "Late", value: <Money value={late.late} />, tone: late.late > 0.5 ? "text-danger" : undefined, note: late.lateCount ? `${late.lateCount} late` : "Nothing late" },
+            { label: "Late", value: <Money value={late.late} />, tone: late.late > 0.5 ? "text-danger" : undefined, note: late.lateCount ? `${late.lateCount} late` : undefined },
             { label: `Paid in ${mon}`, value: <Money value={due.paid} /> },
           ]}
         />
       </div>
-      {tab === "all" && <AllToPay m={key} goTab={setTab} />}
+      {tab === "all" && <AllToPay m={key} month={month} goTab={setTab} />}
       {tab === "cards" && <Cards m={key} />}
-      {tab === "bills" && <Bills m={key} />}
-      {tab === "chits" && <ChitsSips m={key} />}
+      {tab === "bills" && <Bills m={key} month={month} />}
+      {tab === "chits" && <ChitsSips m={key} month={month} />}
       {tab === "loans" && <Loans m={key} />}
     </>
   );
@@ -77,9 +77,35 @@ export function ToPayScreen() {
 
 // ---------------------------------------------------------------------------
 
+/** Above each section: what you can add, and how to show it. */
+function Toolbar({ view, setView, add = [] }: { view: DueView; setView: (v: DueView) => void; add?: [label: string, run: () => void][] }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2">
+      {add.map(([label, run]) => (
+        <Button key={label} size="sm" icon={<Plus className="h-4 w-4" />} onClick={run}>
+          {label}
+        </Button>
+      ))}
+      <DueViewSwitch value={view} onChange={setView} />
+    </div>
+  );
+}
+
+/** Opens the form or sheet for whatever a line in a month table stands for. */
+function openRef(ref: GridRow["ref"], toCard: (id: string) => void) {
+  const ui = useUI.getState();
+  if (!ref) return;
+  if (ref.kind === "loan" || ref.kind === "rule" || ref.kind === "lending") ui.openEditor(ref.kind, ref.id);
+  else if (ref.kind === "sip") ui.openEditor("investment", ref.id);
+  else if (ref.kind === "chit") ui.openChitSheet(ref.id);
+  else if (ref.kind === "card" || ref.kind === "card-spends") toCard(ref.id);
+}
+
 function Cards({ m }: { m: string }) {
   const { ds, positions, today, ctx } = useFinance();
-  const months = useGridMonths(m);
+  const [view, setView] = useDueView("cards");
+  const as = view === "table" ? "table" : "list";
+  const months = useGridMonths(m, as);
   const events = useRangeEvents(months);
   const grid = useMemo(() => cardGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const ui = useUI.getState();
@@ -100,7 +126,8 @@ function Cards({ m }: { m: string }) {
   };
   return (
     <>
-    {cards.length > 0 && (
+    {cards.length > 0 && <Toolbar view={view} setView={setView} add={[["Card", () => ui.openEditor("card")]]} />}
+    {cards.length > 0 && (view === "cards" || view === "both") && (
       <section aria-label="Your cards" className="no-scrollbar -mx-4 mb-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-2 pt-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3">
         {cards.map((c, i) => (
           <div key={c.id} className="w-[82%] max-w-[340px] shrink-0 snap-center sm:w-auto sm:max-w-none">
@@ -116,105 +143,86 @@ function Cards({ m }: { m: string }) {
         ))}
       </section>
     )}
-    <MonthGrid
-      data={data}
-      month={m}
-      nameHeader="Credit card"
-      forHeader="For"
-      grandLabel="All cards"
-      exportName="card-bills"
-      onRow={(row) => {
-        if (row.ref?.kind === "loan") ui.openEditor("loan", row.ref.id);
-        else if (row.ref?.kind === "card-spends" || row.ref?.kind === "card") router.push(`/to-pay/card?id=${row.ref.id}`);
-      }}
-      // The card's picture opens the card, just like tapping the card above.
-      onGroup={(g) => g.ref && router.push(`/to-pay/card?id=${g.ref.id}`)}
-      groupDetails={(g) => <CardDetails g={g} />}
-      bottomAdd={{ label: "Add a card", run: () => ui.openEditor("card") }}
-      empty={<EmptyState icon={CreditCard} title="No credit cards yet" body="Add each card with its bill date and due date. Its EMIs and spends then show here month by month." />}
-      footnote="Card total = EMIs + spends on that bill. EMIs on a card are paid through the card bill, so they are never added to the total twice."
-    />
+    {(view !== "cards" || !cards.length) && (
+      <MonthGrid
+        data={data}
+        month={m}
+        as={as}
+        nameHeader="Credit card"
+        forHeader="For"
+        grandLabel="All cards"
+        exportName="card-bills"
+        onRow={(row) => openRef(row.ref, (id) => router.push(`/to-pay/card?id=${id}`))}
+        // The card's picture opens the card, just like tapping the card above.
+        onGroup={(g) => g.ref && router.push(`/to-pay/card?id=${g.ref.id}`)}
+        groupDetails={(g) => <CardDetails g={g} />}
+        bottomAdd={cards.length ? undefined : { label: "Add a card", run: () => ui.openEditor("card") }}
+        empty={<EmptyState icon={CreditCard} title="No credit cards yet" body="Add each card with its bill date and due date." />}
+      />
+    )}
     </>
   );
 }
 
-/** Rent, electricity, subscriptions… — what's coming up, then each bill month by month. */
-function Bills({ m }: { m: string }) {
+/** Rent, electricity, subscriptions… paid from a bank account. */
+function Bills({ m, month }: { m: string; month: MonthMetrics }) {
   const { ds, today } = useFinance();
-  const months = useGridMonths(m);
+  const [view, setView] = useDueView("bills");
+  const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => billGrid(ds, events, months, today), [ds, events, months, today]);
   const ui = useUI.getState();
-  const bill = (e: { kind: string; flow: string; cardId?: string | null; source: string }) => e.kind === "expense" && e.flow === "out" && !e.cardId && (e.source === "rule" || e.source === "task");
+  const add = () => ui.openEditor("rule", undefined, { kind: "expense" });
+  if (!data.groups.length && !duePayments(month, "bills").length)
+    return <EmptyState icon={Receipt} title="No bills yet" body="Add rent, electricity, phone and other bills you pay every month." action={<Button variant="primary" onClick={add}>Add a bill</Button>} />;
   return (
-    <div className="flex flex-col gap-4">
-      <UpcomingPayments single month={`${m}-01`} only={bill} title="Bills" seeAll={false} />
-      <MonthGrid
-        data={data}
-        month={m}
-        nameHeader="Bill"
-        forHeader={null}
-        grandLabel="All bills"
-        exportName="bills"
-        onRow={(row) => row.ref?.kind === "rule" && ui.openEditor("rule", row.ref.id)}
-        onGroup={(g) => g.ref?.kind === "rule" && ui.openEditor("rule", g.ref.id)}
-        bottomAdd={{ label: "Add a bill", run: () => ui.openEditor("rule", undefined, { kind: "expense" }) }}
-        empty={<EmptyState icon={Receipt} title="No bills yet" body="Add rent, electricity, phone and other bills you pay every month. They show up here and on Home before they're due." />}
-      />
-    </div>
+    <>
+      <Toolbar view={view} setView={setView} add={[["Bill", add]]} />
+      {view !== "table" ? (
+        <DueItems month={month} section="bills" view={view} monthName={formatMonth(m)} />
+      ) : (
+        <MonthGrid
+          data={data}
+          month={m}
+          as="table"
+          nameHeader="Bill"
+          forHeader={null}
+          grandLabel="All bills"
+          exportName="bills"
+          onRow={(row) => row.ref && ui.openEditor("rule", row.ref.id)}
+          onGroup={(g) => g.ref && ui.openEditor("rule", g.ref.id)}
+        />
+      )}
+    </>
   );
 }
 
-/** Everything to pay in one month — one line per card, chit, SIP or loan — kept deliberately simple. */
-function AllToPay({ m, goTab }: { m: string; goTab: (t: Tab) => void }) {
+/** Everything to pay in one month, section by section, or all of it month by month. */
+function AllToPay({ m, month, goTab }: { m: string; month: MonthMetrics; goTab: (t: Tab) => void }) {
   const { ds, positions, today } = useFinance();
-  const months = useMemo(() => [m], [m]);
+  const [view, setView] = useDueView("all");
+  const router = useRouter();
+  const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
-  const parts = useMemo(
-    () => [
-      { tab: "cards" as const, title: "Credit cards", data: cardGrid(ds, positions, events, months, today) },
-      { tab: "bills" as const, title: "Bills", data: billGrid(ds, events, months, today) },
-      { tab: "chits" as const, title: "Monthly investments", data: chitSipGrid(ds, positions, events, months, today) },
-      { tab: "loans" as const, title: "Loans & borrowed", data: loanGrid(ds, positions, events, months, today) },
-    ],
-    [ds, positions, events, months, today],
-  );
-  const cells = parts.flatMap((p) => p.data.groups.map((g) => g.total.cells[m])).filter((c) => c && Math.abs(c.amount) > 0.005);
+  const data = useMemo(() => {
+    const groups = [
+      ...cardGrid(ds, positions, events, months, today).groups,
+      ...billGrid(ds, events, months, today).groups,
+      ...chitSipGrid(ds, positions, events, months, today).groups,
+      ...loanGrid(ds, positions, events, months, today).groups,
+    ];
+    return { months, groups, grand: sumCells(groups.map((g) => g.total.cells), months) };
+  }, [ds, positions, events, months, today]);
+  const toCard = (id: string) => router.push(`/to-pay/card?id=${id}`);
   return (
-    <div className="flex flex-col gap-3">
-      {cells.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[14px] text-ink-2">Nothing to pay in {formatMonth(m)}.</p>}
-      {parts.map((p) => {
-        const list = orderForMonth(p.data.groups, m).filter((g) => g.total.cells[m] && Math.abs(g.total.cells[m].amount) > 0.005);
-        if (!list.length) return null;
-        return (
-          <section key={p.tab} aria-label={p.title} className="overflow-hidden rounded-2xl border border-line bg-surface">
-            <button type="button" onClick={() => goTab(p.tab)} className="flex w-full items-center justify-between border-b border-line px-4 py-2.5 text-left hover:bg-surface-2">
-              <span className="text-[13px] font-semibold text-ink-2">{p.title}</span>
-              <span className="inline-flex items-center gap-0.5 text-[12.5px] text-ink-3">
-                Details <ChevronRight className="h-3.5 w-3.5" aria-hidden />
-              </span>
-            </button>
-            <ul className="divide-y divide-line/70">
-              {list.map((g) => {
-                const c = g.total.cells[m];
-                return (
-                  <li key={g.id}>
-                    <button type="button" onClick={() => !openCell(c) && goTab(p.tab)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
-                      <GroupIcon g={g} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[14.5px] font-medium">{g.label}</span>
-                        <StatusText status={c.status} className="text-[12px]" />
-                      </span>
-                      <Money value={c.amount} decimals projected={c.estimated && c.status === "upcoming"} className={cn("shrink-0 text-[15px] font-semibold", AMOUNT_CLS[c.status])} />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        );
-      })}
-    </div>
+    <>
+      <Toolbar view={view} setView={setView} />
+      {view !== "table" ? (
+        <DueItems month={month} section="all" view={view} monthName={formatMonth(m)} onSection={goTab} />
+      ) : (
+        <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard)} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
+      )}
+    </>
   );
 }
 
@@ -248,32 +256,38 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 
 // ---------------------------------------------------------------------------
 
-function ChitsSips({ m }: { m: string }) {
+function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
   const { ds, positions, today } = useFinance();
-  const months = useGridMonths(m);
+  const [view, setView] = useDueView("chits");
+  const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => chitSipGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const ui = useUI.getState();
+  const addChit = () => ui.openEditor("chit");
+  const addSip = () => ui.openEditor("investment", undefined, { type: "mutual_fund", sip_active: true });
+  if (!data.groups.length && !duePayments(month, "chits").length)
+    return (
+      <EmptyState
+        icon={PiggyBank}
+        title="No chits or monthly investments"
+        body="Add a chit or a monthly investment (SIP)."
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button variant="primary" onClick={addSip}>Add a SIP</Button>
+            <Button onClick={addChit}>Add a chit</Button>
+          </div>
+        }
+      />
+    );
   return (
-    <MonthGrid
-      data={data}
-      month={m}
-      nameHeader="Item"
-      forHeader={null}
-      grandLabel="Total"
-      exportName="chits-and-sips"
-      onRow={(row) => {
-        if (row.ref?.kind === "chit") ui.openChitSheet(row.ref.id);
-        else if (row.ref?.kind === "sip") ui.openEditor("investment", row.ref.id);
-      }}
-      groupAdd={{
-        label: (g) => (g.id === "chits" ? "Add a chit" : "Add a SIP"),
-        run: (g) => (g.id === "chits" ? ui.openEditor("chit") : ui.openEditor("investment", undefined, { type: "mutual_fund", sip_active: true })),
-      }}
-      bottomAdd={{ label: data.groups.some((g) => g.id === "chits") ? "Add a SIP" : "Add a chit", run: () => (data.groups.some((g) => g.id === "chits") ? ui.openEditor("investment", undefined, { type: "mutual_fund", sip_active: true }) : ui.openEditor("chit")) }}
-      empty={<EmptyState icon={PiggyBank} title="No chits or monthly investments" body="Add a chit or a monthly investment (SIP). What you pay each month shows here; what it's worth shows in Savings." />}
-      footnote="Tap a chit's name for its installments, discounts and the amount received. After an auction the cell shows what you actually paid; future months show the full amount as an estimate."
-    />
+    <>
+      <Toolbar view={view} setView={setView} add={[["SIP", addSip], ["Chit", addChit]]} />
+      {view !== "table" ? (
+        <DueItems month={month} section="chits" view={view} monthName={formatMonth(m)} />
+      ) : (
+        <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined)} />
+      )}
+    </>
   );
 }
 
@@ -281,7 +295,8 @@ function ChitsSips({ m }: { m: string }) {
 
 function Loans({ m: picked }: { m: string }) {
   const { ds, positions, today, ctx } = useFinance();
-  const months = useGridMonths(picked);
+  const [view, setView] = useDueView("loans");
+  const months = useGridMonths(picked, "table");
   const events = useRangeEvents(months);
   const data = useMemo(() => loanGrid(ds, positions, events, months, today), [ds, positions, events, months, today]);
   const params = useSearchParams();
@@ -295,8 +310,6 @@ function Loans({ m: picked }: { m: string }) {
   const borrowed = ds.lendings.filter((l) => l.direction === "borrowed").map((l) => ({ l, p: positions.lendings.get(l.id) }));
   const m = (n: number) => formatMoney(n, ctx, { decimals: true });
   const TYPE: Record<string, string> = { home: "Home", personal: "Personal", vehicle: "Vehicle", education: "Education", gold: "Gold", consumer: "Shopping", other: "Other", card_emi: "Card EMI" };
-  // One view at a time: each loan with what's left, or the same loans laid out month by month.
-  const [view, setView] = useState<"list" | "months">("list");
   const any = loans.length + borrowed.length > 0;
   // Paid off / paid back: kept out of the way, one tap to see them.
   const [showDone, setShowDone] = useState(false);
@@ -304,21 +317,14 @@ function Loans({ m: picked }: { m: string }) {
     r.kind === "loan" ? r.l!.loan.status !== "active" || r.l!.state.outstanding <= 0.5 : (r.b!.p?.outstanding ?? 0) <= 0.5;
   const allRows = [...loans.map((l) => ({ kind: "loan" as const, id: l.loan.id, l })), ...borrowed.map((b) => ({ kind: "borrow" as const, id: b.l.id, b }))];
   const doneCount = allRows.filter(isDone).length;
+  // Balances as cards, as a list, or both.
+  const looks = view === "both" ? (["tiles", "list"] as const) : view === "cards" ? (["tiles"] as const) : (["list"] as const);
   const rows = showDone ? allRows : allRows.filter((r) => !isDone(r));
 
   return (
-    <div className="flex flex-col gap-4">
-      {any && (
-        <Segmented
-          className="self-start"
-          value={view}
-          onChange={setView}
-          options={[
-            { id: "list", label: "What's left" },
-            { id: "months", label: "Month by month" },
-          ]}
-        />
-      )}
+    <>
+      {any && <Toolbar view={view} setView={setView} add={[["Loan", () => ui.openEditor("loan")], ["Borrowed", () => ui.openEditor("lending", undefined, { direction: "borrowed" })]]} />}
+    <div className="flex flex-col gap-3">
       {!any ? (
         <EmptyState
           icon={Landmark}
@@ -333,10 +339,12 @@ function Loans({ m: picked }: { m: string }) {
             </div>
           }
         />
-      ) : view === "list" ? (
+      ) : view !== "table" ? (
         <>
         {rows.length === 0 && <p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">Nothing left to pay on loans or borrowed money.</p>}
-        {rows.length > 0 && <DataTable
+        {rows.length > 0 && looks.map((look) => <DataTable
+          key={look}
+          look={look}
           label="Loans and money borrowed"
           rows={rows}
           rowKey={(r) => r.id}
@@ -417,7 +425,7 @@ function Loans({ m: picked }: { m: string }) {
               />
             )
           }
-        />}
+        />)}
         {doneCount > 0 && (
           <button type="button" onClick={() => setShowDone((v) => !v)} className="self-start text-[13px] font-medium text-ink-3 underline-offset-2 hover:text-ink hover:underline">
             {showDone ? "Hide paid off" : `Show paid off (${doneCount})`}
@@ -428,6 +436,7 @@ function Loans({ m: picked }: { m: string }) {
         <MonthGrid
           data={data}
           month={picked}
+          as="table"
           nameHeader="Loan or person"
           forHeader={null}
           grandLabel="Total"
@@ -436,15 +445,11 @@ function Loans({ m: picked }: { m: string }) {
             if (row.ref?.kind === "loan") setSheet({ id: row.ref.id, view: "plan" });
             else if (row.ref?.kind === "lending") ui.openEditor("lending", row.ref.id);
           }}
-          groupAdd={{
-            label: (g) => (g.id === "loans" ? "Add a loan" : "I borrowed money"),
-            run: (g) => (g.id === "loans" ? ui.openEditor("loan") : ui.openEditor("lending", undefined, { direction: "borrowed" })),
-          }}
           empty={<p className="rounded-2xl border border-dashed border-line-strong p-4 text-[13.5px] text-ink-2">Nothing to pay on loans in these months.</p>}
-          footnote="EMIs on a credit card are not listed here — they stay with their card in Credit cards."
         />
       )}
       {sheet && <LoanPlanSheet loanId={sheet.id} view={sheet.view} onClose={() => setSheet(null)} />}
     </div>
+    </>
   );
 }

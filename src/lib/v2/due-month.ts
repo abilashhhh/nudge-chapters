@@ -44,6 +44,14 @@ export function dueFigures(month: Pick<MonthMetrics, "committedItems" | "unpaid"
   };
 }
 
+/** A month's payments in one part of To Pay: late first, then still to pay by date, then paid. Skipped ones are left out. */
+export function duePayments(month: Pick<MonthMetrics, "committedItems">, section: DueSection = "all"): FinEvent[] {
+  const rank = (e: FinEvent) => (e.status === "overdue" ? 0 : isPending(e) ? 1 : 2);
+  return month.committedItems
+    .filter((e) => (section === "all" || sectionOf(e) === section) && e.status !== "skipped" && e.status !== "cancelled")
+    .sort((a, b) => rank(a) - rank(b) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
 /** The month To Pay opens on: this month, or next once nothing is left to pay in this one. */
 export function openingMonth(today: ISODate, leftNow: number, leftNext: number): ISODate {
   const cur = startOfMonth(today);

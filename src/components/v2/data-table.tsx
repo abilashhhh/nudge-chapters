@@ -69,6 +69,7 @@ export function DataTable<T>({
   rowClassName,
   initiallyOpen,
   noLookToggle,
+  look: forced,
   rowAction,
 }: {
   rows: T[];
@@ -83,14 +84,17 @@ export function DataTable<T>({
   initiallyOpen?: string | null;
   /** Lists where tiles make no sense (e.g. one-line totals). */
   noLookToggle?: boolean;
+  /** The page has its own switch: show this look and no toggle here. */
+  look?: Look;
   /** A small always-visible button per row (e.g. Edit), outside the tap-to-open area. */
   rowAction?: (row: T) => ReactNode;
 }) {
   const [open, setOpen] = useState<string | null>(initiallyOpen ?? null);
-  const [look, setLook] = useLook(label);
+  const [savedLook, setLook] = useLook(label);
+  const look = forced ?? savedLook;
   const span = columns.length + (details ? 1 : 0) + (rowAction ? 1 : 0);
   const hide = (c: Column<T>) => (c.wide ? "hidden sm:table-cell" : "");
-  const toggle = !noLookToggle && rows.length > 0 && (
+  const toggle = !noLookToggle && !forced && rows.length > 0 && (
     <div className="mb-2 flex justify-end">
       <LookToggle value={look} onChange={setLook} label={label} />
     </div>
