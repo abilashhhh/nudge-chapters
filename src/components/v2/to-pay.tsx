@@ -94,12 +94,12 @@ function Toolbar({ choice, add = [] }: { choice: ViewChoice; add?: [label: strin
 }
 
 /** Opens the form or sheet for whatever a line in a month table stands for. */
-function openRef(ref: GridRow["ref"], toCard: (id: string) => void, toGold: () => void = () => undefined) {
+function openRef(ref: GridRow["ref"], toCard: (id: string) => void, toMetal: (id: string, sip?: string) => void = () => undefined) {
   const ui = useUI.getState();
   if (!ref) return;
   if (ref.kind === "loan" || ref.kind === "rule" || ref.kind === "lending") ui.openEditor(ref.kind, ref.id);
   else if (ref.kind === "sip") ui.openEditor("investment", ref.id);
-  else if (ref.kind === "gold") toGold();
+  else if (ref.kind === "gold") toMetal(ref.id, ref.sip);
   else if (ref.kind === "chit") ui.openChitSheet(ref.id);
   else if (ref.kind === "card" || ref.kind === "card-spends") toCard(ref.id);
 }
@@ -235,7 +235,7 @@ function AllToPay({ m, month, goTab }: { m: string; month: MonthMetrics; goTab: 
       <Toolbar choice={choice} />
               <DueItems month={month} section="all" view={choice.view} monthName={formatMonth(m)} onSection={goTab} />
       {choice.table && (
-        <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard, () => router.push("/my-money?tab=gold"))} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
+        <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard, (id, sip) => router.push(`/my-money/sip?id=${id}&sip=${sip}`))} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
       )}
     </>
   );
@@ -300,7 +300,7 @@ function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
       <Toolbar choice={choice} add={[["SIP", addSip], ["Chit", addChit]]} />
               <DueItems month={month} section="chits" view={choice.view} monthName={formatMonth(m)} />
       {choice.table && (
-        <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined, () => router.push("/my-money?tab=gold"))} />
+        <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined, (id, sip) => router.push(`/my-money/sip?id=${id}&sip=${sip}`))} />
       )}
     </>
   );

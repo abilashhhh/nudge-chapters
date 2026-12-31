@@ -212,7 +212,7 @@ export interface Investment extends Owned {
   is_international: boolean;
   currency: string;
   goal_id?: UUID | null;
-  /** Digital gold only: its SIPs and the last price typed in (see lib/gold.ts). */
+  /** Digital gold, silver and other metals only: the SIPs and the last price typed in (see lib/gold.ts). */
   gold?: GoldHolding | null;
   archived: boolean;
   notes?: string | null;
@@ -237,8 +237,10 @@ export interface GoldSip {
 }
 
 export interface GoldHolding {
+  /** "gold" when left out; "silver", "platinum", or a name typed in (see METALS in lib/gold.ts). */
+  metal?: string;
   sips: GoldSip[];
-  /** The last price typed in from the gold app, and the gold ETF's price that day once known. */
+  /** The last price typed in from the app, and the metal's ETF price that day once known. */
   ref?: { date: ISODate; price: number; etf?: number } | null;
 }
 

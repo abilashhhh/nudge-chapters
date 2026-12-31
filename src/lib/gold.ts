@@ -1,7 +1,8 @@
 /**
- * Digital gold bought through an app such as CRED: its SIPs, streak bonuses and price. Pure: no network, no React.
+ * Digital gold, silver and other metals bought through an app such as CRED: SIPs, one-time payments, streak
+ * bonuses and price. Pure: no network, no React.
  *
- * One holding (an Investment of type "gold") carries every SIP into it in `gold.sips`. An instalment becomes a
+ * One holding (an Investment with `gold` set, whatever the metal) carries every SIP into it in `gold.sips`. An instalment becomes a
  * purchase only once it's added, tagged with the SIP it belongs to; until then it's money still to go out.
  */
 import { addDays, monthKey } from "./dates";
@@ -9,8 +10,21 @@ import { perMonth, occurrences } from "./engine/schedule";
 import { round2 } from "./money";
 import type { GoldHolding, GoldSip, Investment, ISODate, Transaction } from "./types";
 
-/** GST on every purchase of gold. It isn't returned when you sell. */
+/** GST on every purchase of gold, silver or platinum. It isn't returned when you sell. */
 export const GOLD_GST = 0.03;
+
+/** The metals with a known tax and symbol, and the exchange-traded fund whose price each follows in India (platinum has none). */
+export const METALS: Record<string, { label: string; badge: string; gst: number; etf: string | null }> = {
+  gold: { label: "Gold", badge: "Au", gst: GOLD_GST, etf: "GOLDBEES" },
+  silver: { label: "Silver", badge: "Ag", gst: GOLD_GST, etf: "SILVERBEES" },
+  platinum: { label: "Platinum", badge: "Pt", gst: GOLD_GST, etf: null },
+};
+
+/** What a holding is made of. Anything outside the list keeps the name it was given, with no tax worked out. */
+export function metalOf(inv: Pick<Investment, "gold">) {
+  const id = inv.gold?.metal ?? "gold";
+  return { id, ...(METALS[id] ?? { label: id, badge: id.slice(0, 2), gst: 0, etf: null }) };
+}
 
 /**
  * CRED's daily SIP streak offer: extra gold on these instalments only, worked out on that one instalment (GST
@@ -26,7 +40,7 @@ export const BONUS_MAX = 2000;
 const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
-/** Extra gold, in rupees, on the nth instalment of a daily SIP. */
+/** Extra gold, in rupees, on the nth instalment of a daily gold SIP. */
 export function streakBonus(sip: Pick<GoldSip, "amount" | "every">, n: number, amount = sip.amount): number {
   if (sip.every !== "daily" || sip.amount < BONUS_MIN_SIP) return 0;
   const pct = STREAK_BONUS.find((b) => b.n === n)?.pct ?? 0;
@@ -34,7 +48,7 @@ export function streakBonus(sip: Pick<GoldSip, "amount" | "every">, n: number, a
 }
 
 /** Grams that `paid` rupees (GST included) buys at a price before GST. */
-export const gramsFor = (paid: number, price: number) => (price > 0 ? round6(paid / (1 + GOLD_GST) / price) : 0);
+export const gramsFor = (paid: number, price: number, gst = GOLD_GST) => (price > 0 ? round6(paid / (1 + gst) / price) : 0);
 
 // ---------------------------------------------------------------- the schedule
 
@@ -57,6 +71,8 @@ export function instalments(sip: GoldSip, to: ISODate): Due[] {
 
 export const sipTag = (id: string) => `gold-sip:${id}`;
 const BONUS_TAG = "gold-bonus:";
+/** On a purchase whose grams were worked out here rather than typed in from the app. */
+export const EST_TAG = "gold-est";
 export const bonusOf = (t: Pick<Transaction, "tags">) => Number(t.tags?.find((x) => x.startsWith(BONUS_TAG))?.slice(BONUS_TAG.length) ?? 0) || 0;
 
 /** The purchases already added for a SIP. */
@@ -105,7 +121,8 @@ export function streakAt(sip: GoldSip, upTo: ISODate): number {
   return n;
 }
 
-export function sipState(sip: GoldSip, txs: Transaction[], today: ISODate): SipState {
+/** `metal` decides whether the streak offer applies: it's on gold only. */
+export function sipState(sip: GoldSip, txs: Transaction[], today: ISODate, metal = "gold"): SipState {
   const own = sipPurchases(sip, txs);
   const done = new Set(own.map((t) => t.occurrence_date ?? t.date));
   const waiting = instalments(sip, today).filter((d) => !done.has(d.date));
@@ -113,7 +130,7 @@ export function sipState(sip: GoldSip, txs: Transaction[], today: ISODate): SipS
   const status = statusOf(sip, today);
   const streak = streakAt(sip, today);
   let nextBonus: SipState["nextBonus"] = null;
-  if (next && sip.every === "daily") {
+  if (next && sip.every === "daily" && metal === "gold") {
     const base = streakAt(sip, addDays(next.date, -1));
     const m = STREAK_BONUS.find((b) => b.n > base);
     if (m) {
@@ -200,7 +217,8 @@ export function newSip(id: string, from: ISODate, amount: number, every: GoldSip
 /** The purchase an instalment becomes: gold after GST, plus any streak bonus. */
 export function instalmentDraft(inv: Investment, sip: GoldSip, due: Due, price: number): Partial<Transaction> & { type: "invest_buy" } {
   const n = streakAt(sip, due.date);
-  const bonus = streakBonus({ every: sip.every, amount: due.amount }, n);
+  const metal = metalOf(inv);
+  const bonus = metal.id === "gold" ? streakBonus({ every: sip.every, amount: due.amount }, n) : 0;
   return {
     type: "invest_buy",
     date: due.date,
@@ -208,23 +226,90 @@ export function instalmentDraft(inv: Investment, sip: GoldSip, due: Due, price: 
     amount: due.amount,
     account_id: inv.sip_account_id ?? null,
     investment_id: inv.id,
-    units: round6(gramsFor(due.amount, price) + gramsFor(bonus, price)),
+    units: round6(gramsFor(due.amount, price, metal.gst) + gramsFor(bonus, price, metal.gst)),
     price: round4(price),
-    description: `Gold SIP · day ${n}${bonus ? " · bonus" : ""}`,
+    description: `${metal.label} SIP · ${sip.every === "daily" ? "day" : "payment"} ${n}${bonus ? " · bonus" : ""}`,
     // The same day can't be added twice, even from two devices.
     import_hash: `${sipTag(sip.id)}:${due.date}`,
     is_partial: false,
     reconciled: false,
-    tags: [sipTag(sip.id), ...(bonus ? [`${BONUS_TAG}${bonus}`] : [])],
+    tags: [sipTag(sip.id), EST_TAG, ...(bonus ? [`${BONUS_TAG}${bonus}`] : [])],
   };
+}
+
+// ---------------------------------------------------------------- one-time payments and history
+
+/** A payment made once, outside any SIP. Grams come from the app when typed in; otherwise they're worked out. */
+export function onceDraft(inv: Investment, o: { date: ISODate; amount: number; grams?: number | null; price: number }): Partial<Transaction> & { type: "invest_buy" } {
+  const metal = metalOf(inv);
+  const typed = o.grams != null && o.grams > 0;
+  const units = typed ? round6(o.grams!) : gramsFor(o.amount, o.price, metal.gst);
+  return {
+    type: "invest_buy",
+    date: o.date,
+    amount: o.amount,
+    account_id: inv.sip_account_id ?? null,
+    investment_id: inv.id,
+    units,
+    price: round4(typed ? o.amount / (1 + metal.gst) / units : o.price),
+    description: `${metal.label} · one-time`,
+    is_partial: false,
+    reconciled: false,
+    tags: typed ? [] : [EST_TAG],
+  };
+}
+
+/** Purchases outside every SIP. */
+export function oncePurchases(inv: Pick<Investment, "id">, txs: Transaction[]): Transaction[] {
+  return txs.filter((t) => t.type === "invest_buy" && t.investment_id === inv.id && !t.tags?.some((x) => x.startsWith("gold-sip:") || x === "opening"));
+}
+
+export interface Payment {
+  id: string;
+  date: ISODate;
+  /** Which payment in a row it was (SIPs only). */
+  n?: number;
+  paid: number;
+  grams: number;
+  bonus: number;
+  /** Before GST, per gram. */
+  price?: number | null;
+  /** Grams worked out here. */
+  est: boolean;
+  /** A day that failed: nothing was bought. */
+  failed?: boolean;
+  /** Bought before tracking began, perhaps several payments in one line. */
+  before?: number;
+  tx?: Transaction;
+}
+
+const toPayment = (t: Transaction, n?: number): Payment => ({ id: t.id, date: t.date, n, paid: t.amount, grams: t.units ?? 0, bonus: bonusOf(t), price: t.price, est: !!t.tags?.includes(EST_TAG), tx: t });
+const newest = (a: Payment, b: Payment) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0);
+
+/** Every payment of a SIP, newest first: what came before tracking, each purchase added, and the days that failed. */
+export function sipHistory(sip: GoldSip, txs: Transaction[]): Payment[] {
+  const b = sip.before;
+  return [
+    ...sipPurchases(sip, txs).map((t) => toPayment(t, streakAt(sip, t.occurrence_date ?? t.date))),
+    ...(sip.missed ?? []).map((d): Payment => ({ id: `missed:${d}`, date: d, paid: 0, grams: 0, bonus: 0, est: false, failed: true })),
+    ...(b ? [{ id: "before", date: b.date, n: b.count, paid: b.paid, grams: b.grams, bonus: b.bonus, est: false, before: b.count }] : []),
+  ].sort(newest);
+}
+
+/** Every one-time payment, newest first, with whatever the holding began with that no SIP accounts for. */
+export function onceHistory(inv: Investment, txs: Transaction[]): Payment[] {
+  const sips = inv.gold?.sips ?? [];
+  const paid = round2(inv.invested_amount - sips.reduce((s, x) => s + (x.before?.paid ?? 0), 0));
+  const grams = round6((inv.units ?? 0) - sips.reduce((s, x) => s + (x.before?.grams ?? 0), 0));
+  return [
+    ...oncePurchases(inv, txs).map((t) => toPayment(t)),
+    ...(paid > 1 ? [{ id: "before", date: inv.start_date ?? inv.track_from, paid, grams: Math.max(0, grams), bonus: 0, est: false, before: 0 }] : []),
+  ].sort(newest);
 }
 
 // ---------------------------------------------------------------- price
 
-/** The exchange-traded fund whose price follows gold in India: it moves the typed price between updates. */
-export const GOLD_ETF = "GOLDBEES";
-
-/** Gold's price now, from the price typed in and how far the gold ETF has moved since. */
+/** The price now, from the price typed in and how far the metal's ETF has moved since. */
 export function movedPrice(ref: NonNullable<GoldHolding["ref"]>, etfThen: number, etfNow: number): number {
   return etfThen > 0 && etfNow > 0 ? round4(ref.price * (etfNow / etfThen)) : ref.price;
 }
@@ -236,7 +321,7 @@ export function priceIsEstimate(inv: Pick<Investment, "gold" | "current_price">)
 }
 
 /** GST paid so far, on everything put in. */
-export const gstIn = (paid: number) => round2(paid - paid / (1 + GOLD_GST));
+export const gstIn = (paid: number, gst = GOLD_GST) => round2(paid - paid / (1 + gst));
 
 /** Match the gold app: its grams and price replace what was worked out here. */
 export function matchApp(inv: Investment, gramsHere: number, grams: number, price: number, today: ISODate): Partial<Investment> {

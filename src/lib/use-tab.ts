@@ -8,7 +8,9 @@ export function useTab<T extends string>(tabs: readonly T[], fallback: T): [T, (
   const params = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
-  const raw = params.get("tab") as T | null;
+  // "gold" was a tab of its own before it moved into Commodities.
+  const saved = params.get("tab");
+  const raw = (saved === "gold" ? "commodities" : saved) as T | null;
   const tab = raw && tabs.includes(raw) ? raw : fallback;
   const set = useCallback(
     (t: T) => {

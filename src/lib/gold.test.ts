@@ -3,7 +3,7 @@ import { buildDemoDataset } from "./data/demo";
 import { buildEvents } from "./engine/events";
 import { computePositions } from "./engine/ledger";
 import { monthlyNorms } from "./engine/metrics";
-import { cancelSip, changeSip, goldMonthly, gramsFor, gstIn, instalmentDraft, instalments, matchApp, movedPrice, pauseSip, priceIsEstimate, sipState, streakAt, streakBonus } from "./gold";
+import { cancelSip, changeSip, goldMonthly, gramsFor, gstIn, instalmentDraft, instalments, matchApp, movedPrice, onceDraft, onceHistory, pauseSip, priceIsEstimate, sipHistory, sipState, streakAt, streakBonus } from "./gold";
 import type { Dataset, GoldSip, Investment, Transaction } from "./types";
 
 const sip = (amount = 200, extra: Partial<GoldSip> = {}): GoldSip => ({
@@ -92,5 +92,37 @@ describe("gold", () => {
     expect(m.units).toBeCloseTo(0.201, 6);
     expect(priceIsEstimate(m)).toBe(false);
     expect(m.gold!.sips).toHaveLength(1);
+  });
+
+  it("lists a SIP's payments, failed days included, adding up to its totals", () => {
+    const one = sip(200, { missed: ["2027-01-03"] });
+    const txs = add(holding([one]), one, "2027-01-04");
+    const h = sipHistory(one, txs);
+    expect(h.map((r) => [r.date, r.n, !!r.failed])).toEqual([["2027-01-04", 1, false], ["2027-01-03", undefined, true], ["2027-01-02", 3, false], ["2027-01-01", 2, false], ["2026-12-31", 1, false]]);
+    const st = sipState(one, txs, "2027-01-04");
+    expect(h.reduce((s, r) => s + r.paid, 0)).toBe(st.paid);
+    expect(h.reduce((s, r) => s + r.grams, 0)).toBeCloseTo(st.grams, 6);
+  });
+
+  it("keeps one-time payments apart from the SIPs", () => {
+    const inv = holding([sip(200)]);
+    const worked = { id: "a", ...onceDraft(inv, { date: "2027-01-02", amount: 1287.5, price: 12500 }) } as Transaction;
+    const typed = { id: "b", ...onceDraft(inv, { date: "2027-01-03", amount: 1030, grams: 0.08, price: 0 }) } as Transaction;
+    expect(worked.units).toBeCloseTo(0.1, 6);
+    expect(typed).toMatchObject({ units: 0.08, price: 12500, tags: [] });
+    const txs = [...add(inv, sip(200), "2027-01-02"), worked, typed];
+    const h = onceHistory(inv, txs);
+    // What it began with that the SIP doesn't account for, then the two payments.
+    expect(h.map((r) => [r.id, r.paid, r.est])).toEqual([["b", 1030, false], ["a", 1287.5, true], ["before", 2400, false]]);
+    expect(sipState(sip(200), txs, "2027-01-02").paid).toBe(600);
+    expect(computePositions(ds(inv, txs), "2027-01-03").investments.get("g")!.invested).toBe(2600 + 400 + 1287.5 + 1030);
+  });
+
+  it("has no streak bonus on silver", () => {
+    const inv = { ...holding([sip(200)]), gold: { ...holding([sip(200)]).gold!, metal: "silver" } };
+    const txs = add(inv, sip(200), "2027-01-06");
+    expect(txs[5].tags?.some((t) => t.startsWith("gold-bonus"))).toBe(false);
+    expect(txs[5].description).toBe("Silver SIP · day 7");
+    expect(sipState(sip(200), txs, "2027-01-06", "silver").nextBonus).toBeNull();
   });
 });

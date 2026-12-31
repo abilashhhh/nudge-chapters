@@ -35,11 +35,12 @@ import { priceIsEstimate } from "@/lib/gold";
 import { averageCost } from "@/lib/v2/average-cost";
 import { isProvident, providentFigures } from "@/lib/v2/epf";
 import { CardActions, cardDatesLabel } from "./card-actions";
+import { GoldBuySheet } from "./gold-sheets";
 
 const tick = { fill: "var(--ink-3)", fontSize: 11.5 };
 
 /** Top of a detail page: back to its list, the breadcrumb trail, and the open item's name in large type. */
-function DetailHeader({ href, title }: { href: string; title: string }) {
+export function DetailHeader({ href, title }: { href: string; title: string }) {
   const parents = v2Crumbs(...(href.split("?") as [string, string?]));
   return (
     <div className="mb-4 flex min-w-0 items-center gap-2 lg:mb-5">
@@ -54,7 +55,7 @@ function DetailHeader({ href, title }: { href: string; title: string }) {
   );
 }
 
-function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: "ok" | "warn" | "danger" }) {
+export function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: "ok" | "warn" | "danger" }) {
   return (
     <div className="min-w-0 rounded-xl border border-line bg-surface px-3 py-2">
       <p className="truncate text-[12px] text-ink-3">{label}</p>
@@ -722,6 +723,7 @@ export function HoldingDetailScreen() {
   const p = id ? positions.investments.get(id) : undefined;
   const txs = useMemo(() => (id ? ds.transactions.filter((t) => t.investment_id === id) : []), [ds.transactions, id]);
   const [month, setMonth] = useState<string | null>(null);
+  const [buying, setBuying] = useState(false);
   if (!p)
     return (
       <>
@@ -738,6 +740,8 @@ export function HoldingDetailScreen() {
   // Back to the tab it lives on (funds, stocks, EPF, commodities or other savings).
   const section = savingsSection(i);
   const back = `/my-money?tab=${section}`;
+  // A metal's grams are worked out after GST, so it has its own form.
+  const addBuy = () => (i.gold ? setBuying(true) : ui.openTx({ type: "invest_buy", investment_id: i.id }));
   return (
     <>
       <DetailHeader href={back} title={i.name} />
@@ -748,7 +752,7 @@ export function HoldingDetailScreen() {
             {pf ? (
               <Button variant="primary" icon={<RefreshCw className="h-4 w-4" />} onClick={() => ui.openEditor("valuation", undefined, { investment_id: i.id })}>Update balance</Button>
             ) : (
-              <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id })}>Add purchase</Button>
+              <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={addBuy}>Add purchase</Button>
             )}
             <Button icon={<Undo2 className="h-4 w-4" />} onClick={() => ui.openTx({ type: "invest_sell", investment_id: i.id })}>{pf ? "Took money out" : "Record a sale"}</Button>
             <Button icon={<Pencil className="h-4 w-4" />} onClick={() => ui.openEditor("investment", i.id)}>Edit</Button>
@@ -817,12 +821,13 @@ export function HoldingDetailScreen() {
             ]}
           />
         ) : pf ? null : (
-          <EmptyState icon={Receipt} title={i.invested_amount > 0 ? "No later purchases yet" : "No purchases recorded"} body="Add each new purchase or SIP instalment to see it here." action={<Button onClick={() => ui.openTx({ type: "invest_buy", investment_id: i.id })}>Add purchase</Button>} />
+          <EmptyState icon={Receipt} title={i.invested_amount > 0 ? "No later purchases yet" : "No purchases recorded"} body="Add each new purchase or SIP instalment to see it here." action={<Button onClick={addBuy}>Add purchase</Button>} />
         )}
       </div>
       <p className="mt-3 text-[12px] text-ink-3">
         <button type="button" className="underline" onClick={() => router.push(back)}>Back to {SAVINGS_SECTION_LABEL[section].toLowerCase()}</button>
       </p>
+      {buying && <GoldBuySheet inv={i} onClose={() => setBuying(false)} />}
     </>
   );
 }
