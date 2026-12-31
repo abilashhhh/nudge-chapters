@@ -68,7 +68,7 @@ function useTileFacts(e: FinEvent): { colors: [string, string]; sub: string; fac
   const name = nameOf(e);
   const nth = e.installment && e.installments ? `${e.installment} of ${e.installments}` : "";
   if (e.chitId) return { colors: holdingColors(name, "chit"), sub: "Chit", fact: nth };
-  if (e.investmentId) return { colors: holdingColors(name, ds.investments.find((i) => i.id === e.investmentId)?.type ?? "other"), sub: e.goldSipId ? "Gold SIP" : "Monthly SIP", fact: "" };
+  if (e.investmentId) return { colors: holdingColors(name, ds.investments.find((i) => i.id === e.investmentId)?.type ?? "other"), sub: e.goldSipId ? "SIP" : "Monthly SIP", fact: "" };
   const colors = billColors(`${ds.credit_cards.find((c) => c.id === e.cardId)?.issuer ?? ""} ${name}`.trim());
   if (e.kind === "card_bill") return { colors, sub: "Credit card", fact: "" };
   if (e.loanId) return { colors, sub: "Loan", fact: nth };

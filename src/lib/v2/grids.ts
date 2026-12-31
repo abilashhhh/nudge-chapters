@@ -36,7 +36,7 @@ export interface GridRow {
   hintDate?: string;
   cells: Record<string, GridCell>;
   /** What the row stands for, so the screen can open the right form. */
-  ref?: { kind: "card" | "loan" | "chit" | "sip" | "rule" | "lending" | "person" | "card-spends" | "gold"; id: string };
+  ref?: { kind: "card" | "loan" | "chit" | "sip" | "rule" | "lending" | "person" | "card-spends" | "gold"; id: string; /** The SIP inside a metal holding. */ sip?: string };
 }
 
 export interface GridGroup {
@@ -455,11 +455,11 @@ export function chitSipGrid(ds: Dataset, positions: Positions, events: FinEvent[
           months,
           today,
         ),
-        ref: { kind: "gold" as const, id: i.id },
+        ref: { kind: "gold" as const, id: i.id, sip: s.id },
       })),
     )
     .filter((r) => Object.keys(r.cells).length > 0);
-  if (goldRows.length) groups.push({ id: "gold", label: "Gold", total: { id: "gold-total", label: "All gold SIPs", cells: sumCells(goldRows.map((r) => r.cells), months) }, rows: goldRows });
+  if (goldRows.length) groups.push({ id: "gold", label: "Commodities", total: { id: "gold-total", label: "All commodity SIPs", cells: sumCells(goldRows.map((r) => r.cells), months) }, rows: goldRows });
 
   return { months, groups, grand: sumCells(groups.map((g) => g.total.cells), months) };
 }

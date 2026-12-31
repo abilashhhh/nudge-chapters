@@ -17,18 +17,18 @@ import { EmptyState } from "../ui/misc";
 import { Sheet } from "../ui/sheet";
 import { Cell2, DataTable, Details, type Look } from "./data-table";
 import { ChitTile } from "./detail-pages";
-import { CardStrip, HoldingCards, HoldingList, TabTop, type SummaryItem } from "./holding-list";
+import { CardStrip, HoldingCards, HoldingList, SummaryStrip, TabTop, type SummaryItem } from "./holding-list";
 import { isProvident, providentFigures, sumProvident } from "@/lib/v2/epf";
 import { HoldingTable, plClass } from "./holding-table";
 import { useView, ViewSwitch } from "./view-choice";
 import { savingsSection } from "@/lib/v2/savings-section";
-import { Gold } from "./gold";
+import { Metals } from "./gold";
 import { EntityIcon } from "./entity-icon";
 import { refreshPrices, usePrices } from "../price-refresher";
 import { priceItems } from "@/lib/prices";
 import { toast } from "sonner";
 
-export const SAVINGS_TABS = ["funds", "stocks", "epf", "chits", "gold", "commodities", "other"] as const;
+export const SAVINGS_TABS = ["funds", "stocks", "epf", "chits", "commodities", "other"] as const;
 export type SavingsTab = (typeof SAVINGS_TABS)[number];
 type Tab = SavingsTab;
 
@@ -44,7 +44,7 @@ const SECTION: Record<"stocks" | "epf" | "commodities" | "other", { label: strin
   other: { label: "Other savings", addType: "fd", empty: "FDs, RDs, bonds, property or a vehicle", table: "Other savings" },
 };
 
-/** Savings totals and the savings tabs worth showing (Mutual funds, Chits and Gold always; the rest once they hold something). */
+/** Savings totals and the savings tabs worth showing (Mutual funds, Chits and Commodities always; the rest once they hold something). */
 export function useSavings() {
   const { positions, ctx } = useFinance();
   const invs = [...positions.investments.values()].filter((p) => !p.investment.archived);
@@ -52,8 +52,8 @@ export function useSavings() {
   const value = invs.reduce((s, p) => s + p.valueBase, 0) + chits.reduce((s, c) => s + c.asset, 0);
   const putIn = invs.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0) + chits.reduce((s, c) => s + c.asset, 0);
   const count = (t: Tab) => (t === "chits" ? chits.length : invs.filter((p) => sectionOf(p) === t).length);
-  const visible = SAVINGS_TABS.filter((t) => t === "funds" || t === "chits" || t === "gold" || count(t) > 0);
-  const tabs = visible.map((id) => ({ id, label: id === "funds" ? "Mutual funds" : id === "chits" ? "Chits" : id === "gold" ? "Gold" : SECTION[id].label, count: count(id) }));
+  const visible = SAVINGS_TABS.filter((t) => t === "funds" || t === "chits" || t === "commodities" || count(t) > 0);
+  const tabs = visible.map((id) => ({ id, label: id === "funds" ? "Mutual funds" : id === "chits" ? "Chits" : SECTION[id].label, count: count(id) }));
   return { invs, value, putIn, profit: value - putIn, tabs };
 }
 
@@ -64,8 +64,8 @@ export function SavingsTabBody({ tab }: { tab: Tab }) {
     <>
       {tab === "funds" && <Funds list={invs.filter(isFund)} />}
       {tab === "chits" && <Chits />}
-      {tab === "gold" && <Gold list={invs.filter((p) => sectionOf(p) === "gold")} />}
-      {(tab === "stocks" || tab === "epf" || tab === "commodities" || tab === "other") && <Other list={invs.filter((p) => sectionOf(p) === tab)} section={tab} />}
+      {tab === "commodities" && <Commodities list={invs.filter((p) => sectionOf(p) === "commodities")} />}
+      {(tab === "stocks" || tab === "epf" || tab === "other") && <Other list={invs.filter((p) => sectionOf(p) === tab)} section={tab} />}
       {(tab === "funds" || tab === "stocks") && <LivePricesNote />}
     </>
   );
@@ -83,6 +83,19 @@ function savingsFigures(list: InvestmentPosition[], ctx: MoneyContext): SummaryI
     { label: "Value", value: <Money value={val} /> },
     { label: gain >= 0 ? "Profit" : "Loss", value: <Money value={gain} sign />, tone: plClass(gain), note: inv > 0 ? formatPct((gain / inv) * 100) : undefined },
   ];
+}
+
+/** Metals bought in an app (with SIPs and one-time payments), then bonds, coins and the rest: one section for all. */
+function Commodities({ list }: { list: InvestmentPosition[] }) {
+  const { ctx } = useFinance();
+  const apps = list.filter((p) => p.investment.gold);
+  const rest = list.filter((p) => !p.investment.gold);
+  return (
+    <>
+      {apps.length > 0 && list.length > 1 && <SummaryStrip className="mb-4" items={savingsFigures(list, ctx)} />}
+      <Metals list={apps} others={rest.length > 0 && <Other list={rest} section="commodities" title={apps.length > 0 ? "Bonds, coins and others" : undefined} />} />
+    </>
+  );
 }
 
 function Funds({ list }: { list: InvestmentPosition[] }) {
@@ -297,7 +310,7 @@ function Chits() {
 
 // ---------------------------------------------------------------------------
 
-function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks" | "epf" | "commodities" | "other" }) {
+function Other({ list, section, title }: { list: InvestmentPosition[]; section: "stocks" | "epf" | "commodities" | "other"; title?: string }) {
   const meta = SECTION[section];
   const { ds, ctx, today } = useFinance();
   const ui = useUI.getState();
@@ -335,6 +348,7 @@ function Other({ list, section }: { list: InvestmentPosition[]; section: "stocks
     : savingsFigures(list, ctx);
   return (
     <div>
+      {title && <h2 className="mb-2 text-[16px] font-semibold">{title}</h2>}
       <TabTop items={figures}>
         <ViewSwitch choice={choice} />
         <Button size="sm" variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => ui.openEditor("investment", undefined, { type: meta.addType })}>

@@ -3,6 +3,7 @@
 // ₹94,371 monthly salary, ~₹1 lakh liquid cash, SIPs, EMIs, a chit and cards.
 
 import { addDays, addMonths, clampDay, endOfMonth, parseISO, startOfMonth, todayISO } from "../dates";
+import { instalmentDraft, onceDraft, sipState } from "../gold";
 import { round2 } from "../money";
 import { DEFAULT_CATEGORIES } from "../engine/defaults";
 import { amortize } from "../engine/loans";
@@ -237,15 +238,18 @@ export function buildDemoDataset(today: string = todayISO("Asia/Kolkata")): Data
   const fd = inv({ type: "fd", name: "SBI Fixed Deposit", institution: "State Bank of India", asset_class: "debt", current_value: 50_000, invested_amount: 50_000, value_as_of: dom(-5, 14), start_date: dom(-5, 14), interest_rate: 7.1, maturity_date: dom(7, 14) });
   const sgb = inv({ type: "gold", name: "Sovereign Gold Bond 2023-24", institution: "RBI", asset_class: "gold", units: 6, avg_cost: 6_199, current_price: 9_840, invested_amount: 37_194, value_as_of: addDays(today, -3), start_date: dom(-24, 1) });
   const scooter = inv({ type: "vehicle", name: "Honda Activa 6G", asset_class: "other", current_value: 72_000, invested_amount: 96_000, value_as_of: today, start_date: dom(-10, 1), expected_return: -12 });
-  // Digital gold with two daily SIPs: bought yesterday, today's payments still to add.
-  const goldDay = addDays(today, -1);
+  // Digital gold with two daily SIPs and a one-time payment: started nine days ago, today's payments still to add.
+  const goldDay = addDays(today, -9);
   const goldSip = (amount: number, paid: number, grams: number, bonus: number): GoldSip => ({
-    id: id(), amount, every: "daily", status: "active", terms: [{ from: today, to: null, amount, every: "daily" }], before: { date: goldDay, count: 1, paid, grams, bonus },
+    id: id(), amount, every: "daily", status: "active", terms: [{ from: addDays(goldDay, 1), to: null, amount, every: "daily" }], before: { date: goldDay, count: 1, paid, grams, bonus },
   });
   const gold = inv({
     type: "gold", name: "CRED Gold", institution: "CRED", asset_class: "gold", units: 0.1212, avg_cost: 12_376.24, current_price: 12_600, invested_amount: 1_500, value_as_of: goldDay,
-    start_date: goldDay, track_from: today, sip_account_id: sbi.id, gold: { ref: { date: goldDay, price: 12_600 }, sips: [goldSip(300, 1_000, 0.077, 6), goldSip(200, 500, 0.0442, 10)] },
+    start_date: goldDay, track_from: addDays(goldDay, 1), sip_account_id: sbi.id, gold: { ref: { date: goldDay, price: 12_600 }, sips: [goldSip(300, 1_000, 0.077, 6), goldSip(200, 500, 0.0442, 10)] },
   });
+  for (const sip of gold.gold!.sips)
+    for (const due of sipState(sip, [], addDays(today, -1)).waiting) addTx({ ...instalmentDraft(gold, sip, due, 12_600), date: due.date, amount: due.amount });
+  addTx({ ...onceDraft(gold, { date: addDays(today, -4), amount: 2_500, price: 12_600 }), date: addDays(today, -4), amount: 2_500 });
   const investments = [ppfas, nifty, tcs, hdfcb, epf, epfOld, ppf, fd, sgb, gold, scooter];
   for (const i of [ppfas, nifty]) {
     for (const o of occurrences({ frequency: "monthly", start_date: start, day_of_month: i.sip_day }, start, today)) {
