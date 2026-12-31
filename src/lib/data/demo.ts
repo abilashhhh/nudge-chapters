@@ -8,7 +8,7 @@ import { DEFAULT_CATEGORIES } from "../engine/defaults";
 import { amortize } from "../engine/loans";
 import { occurrences } from "../engine/schedule";
 import type {
-  Account, CardStatement, Category, Chit, LifeItem, CreditCard, Dataset, Goal, Habit, HabitLog, Investment, Lending, Loan, NetWorthSnapshot,
+  Account, CardStatement, Category, Chit, LifeItem, CreditCard, Dataset, Goal, GoldSip, Habit, HabitLog, Investment, Lending, Loan, NetWorthSnapshot,
   RecurringRule, Reserve, Transaction,
 } from "../types";
 import { isScheduled } from "../rhythm";
@@ -237,7 +237,16 @@ export function buildDemoDataset(today: string = todayISO("Asia/Kolkata")): Data
   const fd = inv({ type: "fd", name: "SBI Fixed Deposit", institution: "State Bank of India", asset_class: "debt", current_value: 50_000, invested_amount: 50_000, value_as_of: dom(-5, 14), start_date: dom(-5, 14), interest_rate: 7.1, maturity_date: dom(7, 14) });
   const sgb = inv({ type: "gold", name: "Sovereign Gold Bond 2023-24", institution: "RBI", asset_class: "gold", units: 6, avg_cost: 6_199, current_price: 9_840, invested_amount: 37_194, value_as_of: addDays(today, -3), start_date: dom(-24, 1) });
   const scooter = inv({ type: "vehicle", name: "Honda Activa 6G", asset_class: "other", current_value: 72_000, invested_amount: 96_000, value_as_of: today, start_date: dom(-10, 1), expected_return: -12 });
-  const investments = [ppfas, nifty, tcs, hdfcb, epf, epfOld, ppf, fd, sgb, scooter];
+  // Digital gold with two daily SIPs: bought yesterday, today's payments still to add.
+  const goldDay = addDays(today, -1);
+  const goldSip = (amount: number, paid: number, grams: number, bonus: number): GoldSip => ({
+    id: id(), amount, every: "daily", status: "active", terms: [{ from: today, to: null, amount, every: "daily" }], before: { date: goldDay, count: 1, paid, grams, bonus },
+  });
+  const gold = inv({
+    type: "gold", name: "CRED Gold", institution: "CRED", asset_class: "gold", units: 0.1212, avg_cost: 12_376.24, current_price: 12_600, invested_amount: 1_500, value_as_of: goldDay,
+    start_date: goldDay, track_from: today, sip_account_id: sbi.id, gold: { ref: { date: goldDay, price: 12_600 }, sips: [goldSip(300, 1_000, 0.077, 6), goldSip(200, 500, 0.0442, 10)] },
+  });
+  const investments = [ppfas, nifty, tcs, hdfcb, epf, epfOld, ppf, fd, sgb, gold, scooter];
   for (const i of [ppfas, nifty]) {
     for (const o of occurrences({ frequency: "monthly", start_date: start, day_of_month: i.sip_day }, start, today)) {
       const price = (i.current_price ?? 1) * (0.94 + rand() * 0.08);

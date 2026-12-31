@@ -14,6 +14,7 @@ import { useUI } from "@/lib/ui";
 import type { EventOverride } from "@/lib/types";
 import { useAppVersion } from "@/lib/app-version";
 import { MaskedText, Money } from "./money";
+import { GoldDaysSheet } from "./v2/gold-sheets";
 import { Button } from "./ui/button";
 import { AmountInput, DateInput, Field, Select, Switch } from "./ui/form";
 import { BankMatchPicker } from "./bank-match-picker";
@@ -40,6 +41,7 @@ export function EventSheet() {
   const initialMode = useUI((s) => s.eventMode);
   const close = () => useUI.getState().openEvent(null);
   const lookup = useEventLookup();
+  const { ds } = useFinance();
   const e = useMemo(() => lookup(key), [key, lookup]);
   if (!key) return null;
   if (!e) {
@@ -49,6 +51,9 @@ export function EventSheet() {
       </Sheet>
     );
   }
+  // A gold SIP's month: its days are added together, not marked paid as one.
+  const gold = e.goldSipId ? ds.investments.find((i) => i.id === e.investmentId) : null;
+  if (gold) return <GoldDaysSheet inv={gold} sipId={e.goldSipId} onClose={close} />;
   return <EventDetail key={e.key} e={e} onClose={close} initialMode={isPending(e) ? initialMode : "view"} />;
 }
 

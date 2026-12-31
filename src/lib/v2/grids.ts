@@ -36,7 +36,7 @@ export interface GridRow {
   hintDate?: string;
   cells: Record<string, GridCell>;
   /** What the row stands for, so the screen can open the right form. */
-  ref?: { kind: "card" | "loan" | "chit" | "sip" | "rule" | "lending" | "person" | "card-spends"; id: string };
+  ref?: { kind: "card" | "loan" | "chit" | "sip" | "rule" | "lending" | "person" | "card-spends" | "gold"; id: string };
 }
 
 export interface GridGroup {
@@ -439,6 +439,27 @@ export function chitSipGrid(ds: Dataset, positions: Positions, events: FinEvent[
     }));
   if (sipRows.length)
     groups.push({ id: "sips", label: "Mutual funds", total: { id: "sips-total", label: "All SIPs", cells: sumCells(sipRows.map((r) => r.cells), months) }, rows: sipRows });
+
+  // Gold SIPs: a line each, with what was bought before tracking shown as paid.
+  const goldRows: GridRow[] = ds.investments
+    .filter((i) => !i.archived)
+    .flatMap((i) =>
+      (i.gold?.sips ?? []).map((s) => ({
+        id: `gold:${s.id}`,
+        label: `${i.name} (₹${s.amount} ${s.every})`,
+        cells: cellsFrom(
+          [
+            ...(s.before ? [paidBefore({ key: `before:gold:${s.id}`, source: "sip", sourceId: s.id, investmentId: i.id, kind: "sip", title: `SIP · ${i.name}` }, s.before.date, s.before.paid)] : []),
+            ...events.filter((e) => e.goldSipId === s.id),
+          ],
+          months,
+          today,
+        ),
+        ref: { kind: "gold" as const, id: i.id },
+      })),
+    )
+    .filter((r) => Object.keys(r.cells).length > 0);
+  if (goldRows.length) groups.push({ id: "gold", label: "Gold", total: { id: "gold-total", label: "All gold SIPs", cells: sumCells(goldRows.map((r) => r.cells), months) }, rows: goldRows });
 
   return { months, groups, grand: sumCells(groups.map((g) => g.total.cells), months) };
 }

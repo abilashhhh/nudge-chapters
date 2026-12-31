@@ -30,7 +30,7 @@ export const V2_DAILY: { tab: string; label: string }[] = [
 
 /** Tab names per screen, for breadcrumbs and page titles. Overview tabs ("all", "overview"…) are left out: they are the section itself. */
 export const V2_TABS: Record<string, Record<string, string>> = {
-  "/my-money": { accounts: "Bank accounts", owed: "People owe me", funds: "Mutual funds", stocks: "Stocks", epf: "EPF & PF", chits: "Chits", commodities: "Commodities", other: "Other savings" },
+  "/my-money": { accounts: "Bank accounts", owed: "People owe me", funds: "Mutual funds", stocks: "Stocks", epf: "EPF & PF", chits: "Chits", gold: "Gold", commodities: "Commodities", other: "Other savings" },
   "/to-pay": { cards: "Credit cards", bills: "Bills", chits: "Monthly investments", loans: "Loans & borrowed" },
   "/trading": { intraday: "Intraday", trades: "Swing & F&O", holdings: "Holdings", funds: "Mutual funds", ipos: "IPOs" },
   "/trading/training": { learn: "Learn", practice: "Practice", scores: "Scoreboard", review: "Review" },

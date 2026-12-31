@@ -1,6 +1,7 @@
 // Dashboard metrics (PRD §3.1, §22).
 
 import { addDays, addMonths, endOfMonth, monthKey, startOfMonth } from "../dates";
+import { goldMonthly } from "../gold";
 import { round2 } from "../money";
 import type { Dataset, ISODate } from "../types";
 import { buildEvents, isPending, type FinEvent } from "./events";
@@ -216,7 +217,10 @@ export function monthlyNorms(ds: Dataset, positions: Positions): MonthlyNorms {
     else emis += state.emi;
   }
   let sips = 0;
-  for (const i of ds.investments) if (i.sip_active && !i.archived) sips += i.sip_amount;
+  for (const i of ds.investments) {
+    if (i.sip_active && !i.archived) sips += i.sip_amount;
+    sips += goldMonthly(i, positions.asOf);
+  }
   let chits = 0;
   // Chit amounts vary with each auction: use the next installment (confirmed, or estimated from past auctions).
   for (const c of positions.chits.values()) if (c.chit.status === "active" && c.remainingCount > 0) chits += c.summary.nextUnpaid?.planned ?? c.summary.estimatePerInstallment;

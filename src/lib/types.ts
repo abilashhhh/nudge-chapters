@@ -212,8 +212,34 @@ export interface Investment extends Owned {
   is_international: boolean;
   currency: string;
   goal_id?: UUID | null;
+  /** Digital gold only: its SIPs and the last price typed in (see lib/gold.ts). */
+  gold?: GoldHolding | null;
   archived: boolean;
   notes?: string | null;
+}
+
+export type GoldEvery = "daily" | "weekly" | "monthly";
+
+export interface GoldSip {
+  id: UUID;
+  /** The amount and frequency now; `terms` keeps earlier ones. */
+  amount: number;
+  every: GoldEvery;
+  status: "active" | "paused" | "cancelled";
+  /** When instalments run: a change or a pause ends one stretch and may start another. */
+  terms: { from: ISODate; to: ISODate | null; amount: number; every: GoldEvery }[];
+  /** Days the payment didn't go through. */
+  missed?: ISODate[];
+  /** Instalments bought before tracking began (already in the holding's units). */
+  before?: { date: ISODate; count: number; paid: number; grams: number; bonus: number } | null;
+  /** The streak as the gold app showed it on a day. */
+  streak?: { date: ISODate; n: number } | null;
+}
+
+export interface GoldHolding {
+  sips: GoldSip[];
+  /** The last price typed in from the gold app, and the gold ETF's price that day once known. */
+  ref?: { date: ISODate; price: number; etf?: number } | null;
 }
 
 export interface InvestmentValuation extends Owned {

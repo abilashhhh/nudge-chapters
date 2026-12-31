@@ -31,6 +31,7 @@ import { INVESTMENT_TYPE_LABEL } from "@/lib/engine/defaults";
 import { SAVINGS_SECTION_LABEL, savingsSection } from "@/lib/v2/savings-section";
 import { v2Crumbs } from "@/lib/v2/routes";
 import type { ChitPosition } from "@/lib/engine/ledger";
+import { priceIsEstimate } from "@/lib/gold";
 import { averageCost } from "@/lib/v2/average-cost";
 import { isProvident, providentFigures } from "@/lib/v2/epf";
 import { CardActions, cardDatesLabel } from "./card-actions";
@@ -500,7 +501,7 @@ function CostTrack({ cost, now, fmt }: { cost: number; now: number; fmt: (n: num
 }
 
 /** The coloured card used for funds, stocks, EPF and chits. */
-export function ColourTile({ colors: [a, b], name, sub, pill, middle, left, right, ariaLabel, onClick, index = 0 }: { colors: [string, string]; name: string; sub: string; pill?: ReactNode; middle?: ReactNode; left: [string, ReactNode]; right?: [string, ReactNode]; ariaLabel: string; onClick?: () => void; index?: number }) {
+export function ColourTile({ colors: [a, b], name, badge, sub, pill, middle, left, right, ariaLabel, onClick, index = 0 }: { colors: [string, string]; name: string; /** In the square, instead of the initials. */ badge?: string; sub: string; pill?: ReactNode; middle?: ReactNode; left: [string, ReactNode]; right?: [string, ReactNode]; ariaLabel: string; onClick?: () => void; index?: number }) {
   return (
     <button
       type="button"
@@ -512,9 +513,9 @@ export function ColourTile({ colors: [a, b], name, sub, pill, middle, left, righ
       <span className="credit-card-sheen pointer-events-none absolute inset-0" aria-hidden />
       <span className="pointer-events-none absolute -right-14 -top-16 h-44 w-44 rounded-full bg-white/[0.07]" aria-hidden />
       <span className="relative flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-white/15 text-[12px] font-bold ring-1 ring-inset ring-white/25 backdrop-blur-sm">{initials(name)}</span>
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[30%] bg-white/15 text-[12px] font-bold ring-1 ring-inset ring-white/25 backdrop-blur-sm">{badge ?? initials(name)}</span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{name}</span>
+          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">{blurText(name)}</span>
           <span className="block truncate text-[10.5px] font-semibold uppercase tracking-[0.14em] opacity-75">{sub}</span>
         </span>
         {pill}
@@ -765,10 +766,10 @@ export function HoldingDetailScreen() {
           </div>
         ) : (
         <div className="grid grid-cols-2 content-start gap-2 xl:grid-cols-3">
-          <Stat label="Value today" value={m(p.value)} note={i.value_as_of ? `As of ${formatDate(i.value_as_of, "short")}` : undefined} />
+          <Stat label="Value today" value={m(p.value)} note={i.gold && priceIsEstimate(i) ? "Estimate, from the market price" : i.value_as_of ? `As of ${formatDate(i.value_as_of, "short")}` : undefined} />
           <Stat label="Money put in" value={m(p.invested)} />
           <Stat label={p.gain >= 0 ? "Profit" : "Loss"} value={formatMoney(p.gain, c, { sign: true, decimals: true })} note={formatPct(p.gainPct)} tone={p.gain >= 0 ? "ok" : "danger"} />
-          {p.units != null && <Stat label="Units / shares" value={p.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} />}
+          {p.units != null && <Stat label={i.gold ? "Grams" : "Units / shares"} value={p.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} />}
           {avgCost != null && <Stat label="Bought at (average)" value={m(avgCost)} />}
           {p.price != null && <Stat label="Price now" value={m(p.price)} tone={avgCost != null ? (p.price >= avgCost ? "ok" : "danger") : undefined} />}
           <Stat label="Yearly return (XIRR)" value={p.xirr != null ? formatPct(p.xirr) : "—"} note={p.xirr == null ? "Needs more history" : undefined} tone={p.xirr != null ? (p.xirr >= 0 ? "ok" : "danger") : undefined} />
@@ -790,7 +791,7 @@ export function HoldingDetailScreen() {
                 <span className="block truncate text-[12px] text-ink-3">
                   <MaskedText>{[
                     i.start_date ? formatDate(i.start_date, "medium") : `as of ${formatDate(i.track_from, "medium")}`,
-                    i.units != null && i.avg_cost != null ? `${i.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${i.type === "mutual_fund" ? "units" : "shares"} at ${m(i.avg_cost)}` : null,
+                    i.units != null && i.avg_cost != null ? `${i.units.toLocaleString("en-IN", { maximumFractionDigits: 4 })} ${i.gold ? "g" : i.type === "mutual_fund" ? "units" : "shares"} at ${m(i.avg_cost)}` : null,
                     i.institution,
                   ]
                     .filter(Boolean)

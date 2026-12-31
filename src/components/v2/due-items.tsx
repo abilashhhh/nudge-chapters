@@ -9,7 +9,7 @@ import { useFinance } from "@/lib/finance";
 import { useUI } from "@/lib/ui";
 import { billColors, holdingColors } from "@/lib/v2/card-skins";
 import { duePayments, sectionOf, type DueSection } from "@/lib/v2/due-month";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { ColourTile } from "./detail-pages";
 import { EventIcon } from "./entity-icon";
 import { CardStrip } from "./holding-list";
@@ -51,7 +51,7 @@ function Rows({ items }: { items: FinEvent[] }) {
           <button type="button" onClick={() => open(e)} className="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2 sm:px-4">
             <EventIcon e={e} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate text-[14px] font-medium">{nameOf(e)}</span>
+              <span className="block truncate text-[14px] font-medium"><MaskedText>{nameOf(e)}</MaskedText></span>
               <When e={e} />
             </span>
             <Amount e={e} className="shrink-0 text-[14.5px]" />
@@ -68,7 +68,7 @@ function useTileFacts(e: FinEvent): { colors: [string, string]; sub: string; fac
   const name = nameOf(e);
   const nth = e.installment && e.installments ? `${e.installment} of ${e.installments}` : "";
   if (e.chitId) return { colors: holdingColors(name, "chit"), sub: "Chit", fact: nth };
-  if (e.investmentId) return { colors: holdingColors(name, ds.investments.find((i) => i.id === e.investmentId)?.type ?? "other"), sub: "Monthly SIP", fact: "" };
+  if (e.investmentId) return { colors: holdingColors(name, ds.investments.find((i) => i.id === e.investmentId)?.type ?? "other"), sub: e.goldSipId ? "Gold SIP" : "Monthly SIP", fact: "" };
   const colors = billColors(`${ds.credit_cards.find((c) => c.id === e.cardId)?.issuer ?? ""} ${name}`.trim());
   if (e.kind === "card_bill") return { colors, sub: "Credit card", fact: "" };
   if (e.loanId) return { colors, sub: "Loan", fact: nth };
