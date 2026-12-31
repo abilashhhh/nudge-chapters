@@ -1,4 +1,4 @@
-// Latest prices for stocks / ETFs (Yahoo Finance, NSE then BSE) and mutual funds (AMFI NAV via mfapi.in).
+// Latest prices for stocks / ETFs (Yahoo Finance, NSE then BSE) and mutual funds (NAV from AMFI, with mfapi.in as backup).
 // Called by the app when it opens (see src/components/price-refresher.tsx); needs a signed-in user's JWT.
 // Deploy: supabase functions deploy market-prices
 //
@@ -8,6 +8,8 @@
 // An item with `on: "YYYY-MM-DD"` also gets `at`: the price / NAV on that day, or the next trading day's if markets
 // were shut (that's the NAV a SIP or purchase on that day is bought at).
 // When `code` is missing the item is matched by name (first NSE listing, or the closest fund scheme).
+
+import { amfiNavs, amfiUrl, mergeNavs, mfapiNavs, type Nav } from "./nav.ts";
 
 type Kind = "stock" | "fund";
 interface Item { id: string; kind: Kind; code?: string | null; name: string; on?: string }
@@ -20,9 +22,9 @@ const CORS = {
 };
 const UA = { "User-Agent": "Mozilla/5.0 (compatible; NudgeChapters/1.0)", Accept: "application/json" };
 
-async function getJson(url: string): Promise<any> {
+async function getJson(url: string, ms = 8000): Promise<any> {
   const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), 8000);
+  const t = setTimeout(() => ctrl.abort(), ms);
   try {
     const r = await fetch(url, { headers: UA, signal: ctrl.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
@@ -71,28 +73,56 @@ async function stockHistory(code: string): Promise<[string, number][]> {
   return [];
 }
 
+const dayPlus = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+
+// AMFI slows right down when asked for several things at once, so its requests go one after another.
+// When it doesn't answer, it's left alone for a minute and mfapi.in is used, so a long list of funds isn't held up.
+let amfiDownUntil = 0;
+let amfiQueue: Promise<unknown> = Promise.resolve();
+/** AMFI's NAVs between two days; empty when it can't be reached. */
+function fromAmfi(code: string, from: string, to: string): Promise<Nav[]> {
+  const p = amfiQueue.then(async () => {
+    if (Date.now() < amfiDownUntil) return [] as Nav[];
+    try {
+      return amfiNavs(await getJson(amfiUrl(code, from, to), 15_000));
+    } catch {
+      amfiDownUntil = Date.now() + 60_000;
+      return [] as Nav[];
+    }
+  });
+  amfiQueue = p;
+  return p;
+}
+
+/** The last month from AMFI, asked once and shared for ten minutes. */
+const recent = new Map<string, { at: number; navs: Promise<Nav[]> }>();
+function recentNavs(code: string): Promise<Nav[]> {
+  const had = recent.get(code);
+  if (had && Date.now() - had.at < 10 * 60_000) return had.navs;
+  const today = istDate(Date.now() / 1000);
+  const navs = fromAmfi(code, dayPlus(today, -30), today);
+  recent.set(code, { at: Date.now(), navs });
+  void navs.then((n) => n.length || recent.delete(code));
+  return navs;
+}
+
 async function fundHistory(code: string): Promise<[string, number][]> {
-  const j = await getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`);
-  const since = new Date(Date.now() - 366 * 864e5).toISOString().slice(0, 10);
-  const pts = ((j?.data ?? []) as { date: string; nav: string }[])
-    .map((row) => {
-      const [d, m, y] = String(row.date).split("-");
-      return [`${y}-${m}-${d}`, Number(row.nav)] as [string, number];
-    })
-    .filter(([d, v]) => d >= since && Number.isFinite(v) && v > 0)
-    .sort((a, b) => (a[0] < b[0] ? -1 : 1));
-  return thin(pts);
+  const today = istDate(Date.now() / 1000);
+  // A year from AMFI is slow, so mfapi.in gives the year and AMFI the last month, where mfapi.in can be behind.
+  const [latest, all] = await Promise.all([
+    recentNavs(code),
+    getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`).then(mfapiNavs).catch(() => [] as Nav[]),
+  ]);
+  const since = dayPlus(today, -366);
+  return thin(mergeNavs(latest, all).filter(([d]) => d >= since));
 }
 
 /** The NAV / closing price on `on`, or the first one after it (within a week). */
 async function priceOn(kind: Kind, code: string, on: string): Promise<{ date: string; price: number } | null> {
   let pts: [string, number][] = [];
   if (kind === "fund") {
-    const j = await getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`);
-    pts = ((j?.data ?? []) as { date: string; nav: string }[]).map((row) => {
-      const [d, m, y] = String(row.date).split("-");
-      return [`${y}-${m}-${d}`, Number(row.nav)] as [string, number];
-    });
+    pts = on >= dayPlus(istDate(Date.now() / 1000), -30) ? await recentNavs(code) : await fromAmfi(code, on, dayPlus(on, 7));
+    if (!pts.length) pts = mfapiNavs(await getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}`));
   } else {
     const start = Math.floor(Date.parse(`${on}T00:00:00Z`) / 1000) - 86400;
     const sym = /\.(NS|BO)$/i.test(code) ? code.toUpperCase() : `${code.toUpperCase()}.NS`;
@@ -151,12 +181,14 @@ async function findFund(name: string): Promise<{ code: string; matched: string }
 }
 
 async function fundPrice(code: string): Promise<{ price: number; date: string; matched?: string }> {
-  const j = await getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}/latest`);
-  const row = j?.data?.[0];
-  const price = Number(row?.nav);
-  if (!row || !Number.isFinite(price) || price <= 0) throw new Error("No NAV");
-  const [d, m, y] = String(row.date).split("-"); // dd-mm-yyyy
-  return { price, date: `${y}-${m}-${d}`, matched: j?.meta?.scheme_name };
+  // Ask both and keep the newer: mfapi.in was six days behind AMFI on 30 Dec 2026.
+  const [official, copy] = await Promise.all([
+    recentNavs(code),
+    getJson(`https://api.mfapi.in/mf/${encodeURIComponent(code)}/latest`).catch(() => null),
+  ]);
+  const last = mergeNavs(official, mfapiNavs(copy)).at(-1);
+  if (!last) throw new Error("No NAV");
+  return { price: last[1], date: last[0], matched: copy?.meta?.scheme_name };
 }
 
 // ------------------------------------------------------------------ handler
