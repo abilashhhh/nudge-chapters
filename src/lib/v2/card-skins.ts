@@ -134,6 +134,7 @@ const HOUSES: [RegExp, [string, string]][] = [
 export function holdingColors(name: string, type: string): [string, string] {
   const hit = HOUSES.find(([re]) => re.test(name))?.[1];
   if (hit) return hit;
+  if (type === "gold") return ["#9a6b12", "#4a2f05"];
   const pool: [string, string][] = type === "mutual_fund" ? [["#1f6b4f", "#0f3b2c"], ["#3b2a8a", "#1d1450"], ["#0d5ca6", "#062f57"]] : [["#334155", "#0f172a"], ["#4b2a6a", "#1e0f30"], ["#0f5f5c", "#06302e"]];
   return pool[hash(name) % pool.length];
 }

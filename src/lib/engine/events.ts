@@ -6,6 +6,7 @@
 // loan/chit/investment/statement it belongs to.
 
 import { addDays, clampDay, diffDays, diffMonths, parseISO } from "../dates";
+import { goldMonths } from "../gold";
 import { round2 } from "../money";
 import type {
   Certainty, CreditCard, Dataset, EventOverride, ISODate, OverrideSource, RecurringRule, ScenarioAssumptions, Transaction, TxType,
@@ -73,6 +74,8 @@ export interface FinEvent {
   reimbursable?: string | null;
   /** Card bills: the part of this bill that belongs to reimbursable purchases/EMIs. */
   reimbursablePart?: number;
+  /** A gold SIP's instalments for one month (see lib/gold.ts). */
+  goldSipId?: string;
   /** Task events: the task this planned cost belongs to. */
   taskId?: string;
 }
@@ -307,6 +310,38 @@ export function buildEvents(ds: Dataset, opts: BuildOptions): FinEvent[] {
         (a) => a,
         sc.includeUncertain,
       );
+      if (keep(ev, from, to)) events.push(ev);
+    }
+  }
+
+  // --- Gold SIPs: one line a month for each, however often it runs ---------------
+  for (const inv of ds.investments) {
+    if (inv.archived || !inv.gold?.sips?.length) continue;
+    for (const m of goldMonths(inv, txs, to)) {
+      const ev: FinEvent = {
+        key: `gold:${inv.id}:${m.sip.id}:${m.month}-01`,
+        source: "sip",
+        sourceId: m.sip.id,
+        goldSipId: m.sip.id,
+        investmentId: inv.id,
+        occurrence: m.date,
+        date: m.date,
+        kind: "sip",
+        title: `SIP · ${inv.name} (₹${m.sip.amount} ${m.sip.every})`,
+        amount: round2(m.paid + m.left),
+        paid: m.paid,
+        remaining: m.left,
+        status: m.left <= 0.005 ? "paid" : m.date < today ? "overdue" : m.paid > 0 ? "partial" : pendingStatus(m.date, today),
+        flow: "out",
+        accountId: inv.sip_account_id,
+        category: "Investments",
+        isFixed: true,
+        isEssential: false,
+        certainty: "known",
+        excluded: false,
+        estimated: false,
+        txIds: m.txIds,
+      };
       if (keep(ev, from, to)) events.push(ev);
     }
   }

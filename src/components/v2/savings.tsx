@@ -22,12 +22,13 @@ import { isProvident, providentFigures, sumProvident } from "@/lib/v2/epf";
 import { HoldingTable, plClass } from "./holding-table";
 import { useView, ViewSwitch } from "./view-choice";
 import { savingsSection } from "@/lib/v2/savings-section";
+import { Gold } from "./gold";
 import { EntityIcon } from "./entity-icon";
 import { refreshPrices, usePrices } from "../price-refresher";
 import { priceItems } from "@/lib/prices";
 import { toast } from "sonner";
 
-export const SAVINGS_TABS = ["funds", "stocks", "epf", "chits", "commodities", "other"] as const;
+export const SAVINGS_TABS = ["funds", "stocks", "epf", "chits", "gold", "commodities", "other"] as const;
 export type SavingsTab = (typeof SAVINGS_TABS)[number];
 type Tab = SavingsTab;
 
@@ -39,11 +40,11 @@ function sectionOf(p: InvestmentPosition): Exclude<Tab, "chits"> {
 const SECTION: Record<"stocks" | "epf" | "commodities" | "other", { label: string; addType: string; empty: string; table: string }> = {
   stocks: { label: "Stocks", addType: "stock", empty: "Shares and ETFs you hold", table: "Stocks" },
   epf: { label: "EPF & PF", addType: "epf", empty: "EPF, PPF and NPS", table: "EPF and PF" },
-  commodities: { label: "Commodities", addType: "gold", empty: "Gold, silver and other commodities", table: "Commodities" },
+  commodities: { label: "Commodities", addType: "gold", empty: "Gold bonds, silver and other commodities", table: "Commodities" },
   other: { label: "Other savings", addType: "fd", empty: "FDs, RDs, bonds, property or a vehicle", table: "Other savings" },
 };
 
-/** Savings totals and the savings tabs worth showing (Mutual funds and Chits always; the rest once they hold something). */
+/** Savings totals and the savings tabs worth showing (Mutual funds, Chits and Gold always; the rest once they hold something). */
 export function useSavings() {
   const { positions, ctx } = useFinance();
   const invs = [...positions.investments.values()].filter((p) => !p.investment.archived);
@@ -51,8 +52,8 @@ export function useSavings() {
   const value = invs.reduce((s, p) => s + p.valueBase, 0) + chits.reduce((s, c) => s + c.asset, 0);
   const putIn = invs.reduce((s, p) => s + toBase(p.invested, p.investment.currency, ctx), 0) + chits.reduce((s, c) => s + c.asset, 0);
   const count = (t: Tab) => (t === "chits" ? chits.length : invs.filter((p) => sectionOf(p) === t).length);
-  const visible = SAVINGS_TABS.filter((t) => t === "funds" || t === "chits" || count(t) > 0);
-  const tabs = visible.map((id) => ({ id, label: id === "funds" ? "Mutual funds" : id === "chits" ? "Chits" : SECTION[id].label, count: count(id) }));
+  const visible = SAVINGS_TABS.filter((t) => t === "funds" || t === "chits" || t === "gold" || count(t) > 0);
+  const tabs = visible.map((id) => ({ id, label: id === "funds" ? "Mutual funds" : id === "chits" ? "Chits" : id === "gold" ? "Gold" : SECTION[id].label, count: count(id) }));
   return { invs, value, putIn, profit: value - putIn, tabs };
 }
 
@@ -63,6 +64,7 @@ export function SavingsTabBody({ tab }: { tab: Tab }) {
     <>
       {tab === "funds" && <Funds list={invs.filter(isFund)} />}
       {tab === "chits" && <Chits />}
+      {tab === "gold" && <Gold list={invs.filter((p) => sectionOf(p) === "gold")} />}
       {(tab === "stocks" || tab === "epf" || tab === "commodities" || tab === "other") && <Other list={invs.filter((p) => sectionOf(p) === tab)} section={tab} />}
       {(tab === "funds" || tab === "stocks") && <LivePricesNote />}
     </>

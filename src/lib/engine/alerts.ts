@@ -93,6 +93,7 @@ export function buildAlerts(args: {
       continue;
     }
     if (days < 0) continue;
+    if (e.goldSipId) continue; // a daily SIP goes out by itself: no reminder every day
     if (e.flow === "out" || e.kind === "card_spend" || e.kind === "emi") {
       const module: AlertModule =
         e.kind === "card_bill" ? "cards" : e.kind === "emi" ? "loans" : e.kind === "chit" ? "chits" : e.kind === "sip" ? "sip" : e.kind === "borrow_due" ? "lending" : "bills";

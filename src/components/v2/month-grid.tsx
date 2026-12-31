@@ -12,7 +12,7 @@ import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { monthRange, OPEN_LENDING, orderForMonth, rowTotal, type GridCell, type GridGroup, type GridRow, type MonthGridData } from "@/lib/v2/grids";
-import { Money } from "../money";
+import { blurText, Money } from "../money";
 import { Button } from "../ui/button";
 import { Sheet } from "../ui/sheet";
 import { EntityIcon } from "./entity-icon";
@@ -394,7 +394,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                               <button type="button" className="flex min-w-0 items-center gap-2.5 text-left" onClick={() => onRow?.(r, g)}>
                                 <RowIcon r={r} g={g} />
                                 <span className="min-w-0">
-                                <span className="block truncate text-[14px]">{r.label}</span>
+                                <span className="block truncate text-[14px]">{blurText(r.label)}</span>
                                 {(r.hint || (r.note && r.note !== "Me")) && (
                                   <span className="block truncate text-[12px] text-ink-3">{[r.hint, r.note && r.note !== "Me" ? `For ${r.note}` : null].filter(Boolean).join(" · ")}</span>
                                 )}
@@ -537,7 +537,7 @@ export function MonthGrid({ data, nameHeader, forHeader = "For", grandLabel = "G
                               ↳
                             </span>
                             <RowIcon r={r} g={g} size="xs" />
-                            <span className="truncate">{r.label}</span>
+                            <span className="truncate">{blurText(r.label)}</span>
                           </span>
                           {r.hint && <span className="block truncate pl-4 text-[11.5px] text-ink-3">{r.hint}</span>}
                           {showFor && r.note && <span className="block truncate text-[11.5px] text-ink-3 sm:hidden">{r.note}</span>}
@@ -658,7 +658,7 @@ function Breakdown({ group, month, incoming, onClose, add, monthAdd }: { group: 
                 <button type="button" disabled={before} onClick={() => open(c)} className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-surface-2 disabled:hover:bg-transparent">
                   <RowIcon r={r} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px]">{r.label}</span>
+                    <span className="block truncate text-[14px]">{blurText(r.label)}</span>
                     <span className="block truncate text-[12px] text-ink-3">
                       {[r.hint, r.note && r.note !== "Me" ? `For ${r.note}` : null, before ? "Paid before you started tracking" : null].filter(Boolean).join(" · ") || "\u00a0"}
                     </span>

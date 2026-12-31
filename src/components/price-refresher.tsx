@@ -8,9 +8,12 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import { getSupabase } from "@/lib/data/supabase";
+import { todayISO } from "@/lib/dates";
+import { GOLD_ETF, movedPrice } from "@/lib/gold";
 import { refreshIpos } from "@/lib/ipo-feed";
 import { missingUnits, newCodes, priceItems, priceKind, priceUpdates, unitsAt, type PriceResult } from "@/lib/prices";
 import { useStore } from "@/lib/store";
+import type { Investment } from "@/lib/types";
 
 /** Don't look prices up again within this long (they only change once a trading day for funds). */
 const MIN_GAP_MS = 15 * 60_000;
@@ -107,6 +110,62 @@ export async function fillMissingUnits(): Promise<number> {
   }
 }
 
+const goldEtf = (id: string, on?: string) => ({ id, kind: "stock" as const, code: GOLD_ETF, name: GOLD_ETF, ...(on ? { on } : {}) });
+
+/** The gold ETF's price on each of these days, by day. Empty when it can't be looked up. */
+async function goldEtfOn(days: string[]): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  if (!days.length || useStore.getState().repo?.kind !== "supabase") return out;
+  try {
+    const { data } = await getSupabase().functions.invoke<{ results: PriceResult[] }>("market-prices", { body: { items: [goldEtf("now"), ...days.slice(0, 40).map((d) => goldEtf(d, d))] } });
+    for (const r of data?.results ?? []) {
+      if (r.id === "now") { if (r.ok && r.price) out.now = r.price; }
+      else if (r.at?.price) out[r.id] = r.at.price;
+    }
+  } catch {
+    /* offline: the saved price is used */
+  }
+  return out;
+}
+
+/** What a gram cost on each of these days, worked out from the last price typed in. */
+export async function goldPricesOn(inv: Investment, days: string[]): Promise<Record<string, number>> {
+  const ref = inv.gold?.ref;
+  const saved = Number(inv.current_price ?? ref?.price ?? 0);
+  const out = Object.fromEntries(days.map((d) => [d, saved]));
+  if (!ref) return out;
+  const etf = await goldEtfOn([...new Set([ref.date, ...days])]);
+  const then = ref.etf ?? etf[ref.date];
+  if (then) for (const d of days) if (d === ref.date) out[d] = ref.price; else if (etf[d]) out[d] = movedPrice(ref, then, etf[d]);
+  return out;
+}
+
+let goldAt = 0;
+/** Moves each gold holding's price with the market since it was last typed in from the gold app. */
+export async function refreshGold(force = false): Promise<void> {
+  const { ds, repo } = useStore.getState();
+  if (!ds || repo?.kind !== "supabase" || ds.profile.preferences.livePrices?.off) return;
+  if (!force && Date.now() - goldAt < MIN_GAP_MS) return;
+  const today = todayISO(ds.profile.timezone);
+  // On the day it was typed in, the typed price is the newest there is.
+  const list = ds.investments.filter((i) => !i.archived && i.gold?.ref && i.gold.ref.date < today);
+  if (!list.length) return;
+  goldAt = Date.now();
+  const etf = await goldEtfOn([...new Set(list.map((i) => i.gold!.ref!.date))]);
+  if (!etf.now) return;
+  for (const i of list) {
+    const ref = i.gold!.ref!;
+    const then = ref.etf ?? etf[ref.date];
+    if (!then) continue;
+    const price = movedPrice(ref, then, etf.now);
+    if (Math.abs(price - Number(i.current_price ?? 0)) < 0.005 && i.value_as_of === today) continue;
+    // Changed meanwhile (a new price typed in, a SIP edited): leave it for next time.
+    const cur = useStore.getState().ds?.investments.find((x) => x.id === i.id);
+    if (cur?.gold !== i.gold) continue;
+    await useStore.getState().patch("investments", i.id, { current_price: price, value_as_of: today });
+  }
+}
+
 /** Mounted once in the app shell. */
 export function PriceRefresher() {
   const status = useStore((s) => s.status);
@@ -115,6 +174,7 @@ export function PriceRefresher() {
     if (status !== "ready" || repoKind !== "supabase") return;
     const run = () => {
       void refreshPrices().catch(() => undefined).then(() => fillMissingUnits());
+      void refreshGold().catch(() => undefined);
       void refreshIpos();
     };
     run();

@@ -8,7 +8,7 @@ import { SETTLED, type FinEvent } from "@/lib/engine/events";
 import { useFinance } from "@/lib/finance";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
-import { Money } from "../money";
+import { MaskedText, Money } from "../money";
 import { StatusPill } from "../ui/misc";
 import { ChipGroup, useRangeEvents, V2PageHeader } from "./ui";
 import { V2_TYPE_LABEL } from "./upcoming";
@@ -123,7 +123,7 @@ export function CalendarScreen() {
                   <span className="hidden flex-col gap-0.5 sm:flex">
                     {list.slice(0, 3).map((e) => (
                       <span key={e.key} className={cn("truncate rounded px-1 py-px text-[11px] leading-tight", SETTLED.includes(e.status) ? "bg-ok-soft text-ok" : e.date < today ? "bg-danger-soft text-danger" : e.flow === "in" ? "bg-brand-soft text-brand-strong" : "bg-future-soft text-future-ink")}>
-                        {e.title.replace(/^(EMI|SIP|Chit) · /, "")}
+                        <MaskedText>{e.title.replace(/^(EMI|SIP|Chit) · /, "")}</MaskedText>
                       </span>
                     ))}
                     {list.length > 3 && <span className="text-[10.5px] text-ink-3">+{list.length - 3} more</span>}
@@ -144,7 +144,7 @@ export function CalendarScreen() {
                 <li key={e.key}>
                   <button type="button" onClick={() => useUI.getState().openEvent(e.key)} className="flex w-full items-center justify-between gap-3 rounded-lg px-1 py-2.5 text-left hover:bg-surface-2">
                     <span className="min-w-0">
-                      <span className="block truncate text-[14px] font-medium">{e.title.replace(/^(EMI|SIP|Chit) · /, "")}</span>
+                      <span className="block truncate text-[14px] font-medium"><MaskedText>{e.title.replace(/^(EMI|SIP|Chit) · /, "")}</MaskedText></span>
                       <span className="mt-0.5 flex items-center gap-2 text-[12px] text-ink-3">
                         {V2_TYPE_LABEL[e.kind]} <StatusPill status={e.status} flowIn={e.flow === "in"} />
                       </span>

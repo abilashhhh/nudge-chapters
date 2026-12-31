@@ -12,6 +12,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { formatDate, formatMonth, monthKey } from "@/lib/dates";
 import type { MonthMetrics } from "@/lib/engine/metrics";
 import { useFinance } from "@/lib/finance";
+import { statusOf } from "@/lib/gold";
 import { formatMoney } from "@/lib/money";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
@@ -33,7 +34,7 @@ type Tab = (typeof TABS)[number];
 
 export function ToPayScreen() {
   const [tab, setTab] = useTab(TABS, "cards");
-  const { month: now, ds, positions } = useFinance();
+  const { month: now, ds, positions, today } = useFinance();
   // The month and the figures are for the open section only (All: everything). It opens on this month, or next
   // once this one is all paid.
   const { sel, month } = useDueMonth(tab);
@@ -52,7 +53,7 @@ export function ToPayScreen() {
           { id: "all", label: "All" },
           { id: "cards", label: "Credit cards", count: ds.credit_cards.filter((c) => !c.archived).length },
           { id: "bills", label: "Bills", count: ds.recurring_rules.filter((r) => r.active && r.kind === "expense" && !r.card_id).length },
-          { id: "chits", label: "Monthly investments", count: ds.chits.filter((c) => positions.chits.get(c.id)?.remainingCount).length + ds.investments.filter((i) => !i.archived && i.sip_active && i.sip_amount > 0).length },
+          { id: "chits", label: "Monthly investments", count: ds.chits.filter((c) => positions.chits.get(c.id)?.remainingCount).length + ds.investments.filter((i) => !i.archived && i.sip_active && i.sip_amount > 0).length + ds.investments.reduce((n, i) => n + (i.archived ? 0 : (i.gold?.sips ?? []).filter((s) => statusOf(s, today) === "active").length), 0) },
           { id: "loans", label: "Loans & borrowed", count: ds.loans.filter((l) => !l.card_id && l.status === "active").length + ds.lendings.filter((l) => l.direction === "borrowed" && (positions.lendings.get(l.id)?.outstanding ?? 0) > 0.5).length },
         ]}
       />
@@ -93,11 +94,12 @@ function Toolbar({ choice, add = [] }: { choice: ViewChoice; add?: [label: strin
 }
 
 /** Opens the form or sheet for whatever a line in a month table stands for. */
-function openRef(ref: GridRow["ref"], toCard: (id: string) => void) {
+function openRef(ref: GridRow["ref"], toCard: (id: string) => void, toGold: () => void = () => undefined) {
   const ui = useUI.getState();
   if (!ref) return;
   if (ref.kind === "loan" || ref.kind === "rule" || ref.kind === "lending") ui.openEditor(ref.kind, ref.id);
   else if (ref.kind === "sip") ui.openEditor("investment", ref.id);
+  else if (ref.kind === "gold") toGold();
   else if (ref.kind === "chit") ui.openChitSheet(ref.id);
   else if (ref.kind === "card" || ref.kind === "card-spends") toCard(ref.id);
 }
@@ -233,7 +235,7 @@ function AllToPay({ m, month, goTab }: { m: string; month: MonthMetrics; goTab: 
       <Toolbar choice={choice} />
               <DueItems month={month} section="all" view={choice.view} monthName={formatMonth(m)} onSection={goTab} />
       {choice.table && (
-        <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard)} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
+        <MonthGrid data={data} month={m} as="table" nameHeader="Name" forHeader={null} grandLabel="Total" exportName="to-pay" onRow={(row) => openRef(row.ref, toCard, () => router.push("/my-money?tab=gold"))} empty={<EmptyState icon={Receipt} title="Nothing to pay yet" body="Add a card, bill, investment or loan." />} />
       )}
     </>
   );
@@ -271,6 +273,7 @@ function Fact({ k, v }: { k: string; v: React.ReactNode }) {
 
 function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
   const { ds, positions, today } = useFinance();
+  const router = useRouter();
   const choice = useView("to-pay:chits");
   const months = useGridMonths(m, "table");
   const events = useRangeEvents(months);
@@ -297,7 +300,7 @@ function ChitsSips({ m, month }: { m: string; month: MonthMetrics }) {
       <Toolbar choice={choice} add={[["SIP", addSip], ["Chit", addChit]]} />
               <DueItems month={month} section="chits" view={choice.view} monthName={formatMonth(m)} />
       {choice.table && (
-        <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined)} />
+        <MonthGrid data={data} month={m} as="table" nameHeader="Item" forHeader={null} grandLabel="Total" exportName="chits-and-sips" onRow={(row) => openRef(row.ref, () => undefined, () => router.push("/my-money?tab=gold"))} />
       )}
     </>
   );
